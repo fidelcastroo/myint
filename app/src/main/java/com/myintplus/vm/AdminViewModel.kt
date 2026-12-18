@@ -8,6 +8,7 @@ import com.myintplus.dto.AppAnnouncementItem
 import com.myintplus.dto.AppMessageItem
 import com.myintplus.dto.BatchServerEntry
 import com.myintplus.dto.ManagedServerItem
+import com.myintplus.dto.PublicServerUsageUser
 import com.myintplus.dto.RenewalRequestItem
 import com.myintplus.handler.AdminPrivacy
 import com.myintplus.handler.MessagingOpResult
@@ -38,6 +39,18 @@ class AdminViewModel : ViewModel() {
 
     private val _events = MutableSharedFlow<AdminPanelEvent>(extraBufferCapacity = 16)
     val events: SharedFlow<AdminPanelEvent> = _events.asSharedFlow()
+
+    private val _resendingServerIds = MutableStateFlow<Set<String>>(emptySet())
+    val resendingServerIds: StateFlow<Set<String>> = _resendingServerIds.asStateFlow()
+
+    private val _publicServerUsers = MutableStateFlow<List<PublicServerUsageUser>>(emptyList())
+    val publicServerUsers: StateFlow<List<PublicServerUsageUser>> = _publicServerUsers.asStateFlow()
+
+    private val _publicServerUsersLoading = MutableStateFlow(false)
+    val publicServerUsersLoading: StateFlow<Boolean> = _publicServerUsersLoading.asStateFlow()
+
+    private val _publicServerUsersError = MutableStateFlow<String?>(null)
+    val publicServerUsersError: StateFlow<String?> = _publicServerUsersError.asStateFlow()
 
     private val assignSubmitLock = AtomicBoolean(false)
 
@@ -185,6 +198,60 @@ class AdminViewModel : ViewModel() {
                 serverName = server.serverName,
             )
         }
+    }
+
+    fun resendManagedServer(signedInEmail: String, server: ManagedServerItem) {
+        val id = server.id.trim()
+        if (id.isEmpty()) return
+        if (!_resendingServerIds.value.contains(id)) {
+            _resendingServerIds.value = _resendingServerIds.value + id
+        } else {
+            return
+        }
+        viewModelScope.launch {
+            try {
+                when (val result = SupabaseMessagingManager.resendManagedServer(server)) {
+                    MessagingOpResult.Success -> {
+                        SettingsChangeManager.makeSetupGroupTab()
+                        val isPublicSrv = server.isPublic ||
+                            server.targetEmail.equals(com.myintplus.AppConfig.PUBLIC_SERVER_TARGET_EMAIL, ignoreCase = true)
+                        _events.emit(
+                            AdminPanelEvent.ToastRes(
+                                if (isPublicSrv) R.string.admin_resend_success_public
+                                else R.string.admin_resend_success_member
+                            )
+                        )
+                        loadDashboardInternal(signedInEmail)
+                    }
+                    is MessagingOpResult.Error -> {
+                        _events.emit(AdminPanelEvent.ErrorText(result.message))
+                    }
+                }
+            } finally {
+                _resendingServerIds.value = _resendingServerIds.value - id
+            }
+        }
+    }
+
+    fun loadPublicServerUsers(serverId: String) {
+        viewModelScope.launch {
+            _publicServerUsersLoading.value = true
+            _publicServerUsersError.value = null
+            _publicServerUsers.value = emptyList()
+            try {
+                val (users, error) = SupabaseMessagingManager.fetchPublicServerUsers(serverId)
+                _publicServerUsers.value = users
+                _publicServerUsersError.value = error
+            } finally {
+                _publicServerUsersLoading.value = false
+            }
+        }
+    }
+
+    fun clearPublicServerUsers() {
+        _publicServerUsers.value = emptyList()
+        _publicServerUsersError.value = null
+        _publicServerUsersLoading.value = false
     }
 
     fun resetExpiredManagedServers(signedInEmail: String) {

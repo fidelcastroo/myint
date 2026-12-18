@@ -806,20 +806,21 @@
     <string name="admin_delete_public_confirm">%1$s (Herkese Açık) sunucusu tüm cihazlardan kalıcı olarak kaldırılsın mı?</string>
 
     <string name="title_pref_hide_vpn_icon">VPN Simgesi Gizle</string>
-    <string name="summary_pref_hide_vpn_icon">VPN ve anahtar simgesini gizlemeye yarar (yalnızca desteklenen cihazlar)</string>
+    <string name="summary_pref_hide_vpn_icon">VPN bildirimini sessiz ve saydam simgeyle küçültür. Anahtar simgesini sistem düzeyinde tamamen gizlemek için telefonun Bildirim Ayarları veya Samsung cihazlarda Good Lock → QuickStar ayarlarını kullanabilirsiniz.</string>
     <string name="notification_channel_service_hidden">Minimal VPN Durumu</string>
 
     <string name="speed_test_error_timeout">Bağlantı zaman aşımına uğradı veya internet erişimi yok</string>
 
-    <string name="cloud_backup_restored_toast">Bulut yedeği geri yüklendi</string>
     <string name="sync_servers_error_toast">Sunucular güncellenemedi: %1$s</string>
-    <string name="title_cloud_backup_section">Bulut Yedeği</string>
-    <string name="title_cloud_sync_now">Bulut Yedeğini Şimdi Eşitle</string>
-    <string name="summary_cloud_sync_last">Son eşitleme: %1$s</string>
-    <string name="summary_cloud_sync_never">Son eşitleme: Henüz eşitlenmedi</string>
-    <string name="cloud_sync_sign_in_required">Bulut yedeği için Google hesabınızla giriş yapın</string>
-    <string name="cloud_sync_success_toast">Bulut yedeği eşitlendi</string>
-    <string name="cloud_sync_failed_toast">Bulut yedeği eşitlenemedi</string>
+    <string name="admin_action_resend">Tekrar Gönder</string>
+    <string name="admin_action_resending">Gönderiliyor…</string>
+    <string name="admin_resend_success_member">Sunucu üyeye yeniden gönderildi ve bildirim iletildi</string>
+    <string name="admin_resend_success_public">Herkese açık sunucu yenilendi</string>
+    <string name="admin_action_public_users">Kullananlar</string>
+    <string name="admin_public_users_title">Kullananlar: %1$s</string>
+    <string name="admin_public_users_empty">Bu sunucuya henüz bağlanan üye kaydı yok.</string>
+    <string name="admin_public_users_row_meta">%1$d bağlantı • Son: %2$s</string>
+    <string name="daily_tip_title">GÜNÜN BİLGİSİ</string>
     <string name="admin_member_rx_tx_usage">İndirme: %1$s • Yükleme: %2$s</string>
     <string name="developer_credit_label">Geliştirici: Rıdvan Bişi</string>
     <string name="app_version_footer_format">Sürüm %1$s</string>

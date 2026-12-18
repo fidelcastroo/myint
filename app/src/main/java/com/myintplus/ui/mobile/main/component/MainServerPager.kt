@@ -290,6 +290,8 @@ private fun ServerListPage(
                         state = speedTestState,
                         onToggleSpeedTest = onToggleSpeedTest
                     )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    DailyTipCard()
                     Spacer(modifier = Modifier.height(14.dp))
                     Text(
                         text = headerTitle,
@@ -373,6 +375,8 @@ private fun ServerListPage(
                         state = speedTestState,
                         onToggleSpeedTest = onToggleSpeedTest
                     )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    DailyTipCard()
                     Spacer(modifier = Modifier.height(14.dp))
                     Text(
                         text = headerTitle,

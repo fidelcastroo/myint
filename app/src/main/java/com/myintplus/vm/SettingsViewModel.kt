@@ -12,7 +12,6 @@ import androidx.lifecycle.viewModelScope
 import com.myintplus.AppConfig
 import com.myintplus.R
 import com.myintplus.core.LauncherManager
-import com.myintplus.handler.CloudSyncManager
 import com.myintplus.handler.MmkvManager
 import com.myintplus.handler.MtuPreset
 import com.myintplus.handler.MtuResolver
@@ -48,12 +47,6 @@ class SettingsViewModel(application: Application) : BaseViewModel(application) {
 
     private val _mtuSummary = MutableStateFlow("")
     val mtuSummary: StateFlow<String> = _mtuSummary.asStateFlow()
-
-    private val _lastCloudSyncMillis = MutableStateFlow(0L)
-    val lastCloudSyncMillis: StateFlow<Long> = _lastCloudSyncMillis.asStateFlow()
-
-    private val _isSignedIn = MutableStateFlow(false)
-    val isSignedIn: StateFlow<Boolean> = _isSignedIn.asStateFlow()
 
     suspend fun refreshSystemVpnSettingsAvailability() {
         _systemVpnSettingsAvailable.value = withContext(Dispatchers.IO) {
@@ -94,27 +87,6 @@ class SettingsViewModel(application: Application) : BaseViewModel(application) {
             MtuPreset.CUSTOM -> app.getString(R.string.mtu_preset_custom)
         }
         _mtuSummary.value = app.getString(R.string.mtu_summary_format, presetLabel, effectiveMtu)
-    }
-
-    fun refreshCloudBackupState() {
-        _isSignedIn.value = MmkvManager.isSignedIn()
-        _lastCloudSyncMillis.value = MmkvManager.getLastCloudSyncMillis()
-    }
-
-    fun syncCloudBackupNow() {
-        if (!MmkvManager.isSignedIn()) {
-            toastError(R.string.cloud_sync_sign_in_required)
-            return
-        }
-        launchLoading {
-            val synced = CloudSyncManager.backupToCloudNow(showToast = false)
-            refreshCloudBackupState()
-            if (synced) {
-                toastSuccess(R.string.cloud_sync_success_toast)
-            } else {
-                toastError(R.string.cloud_sync_failed_toast)
-            }
-        }
     }
 
     fun copyProxyValue(label: String, value: String) {

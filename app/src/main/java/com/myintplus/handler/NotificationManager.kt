@@ -105,7 +105,7 @@ object NotificationManager {
 
     @RequiresApi(Build.VERSION_CODES.O)
     private fun createNotificationChannel(hideIcon: Boolean = false): String {
-        val channelId = if (hideIcon) AppConfig.RAY_NG_HIDDEN_CHANNEL_ID else AppConfig.RAY_NG_CHANNEL_ID
+        val channelId = if (hideIcon) AppConfig.MYINT_VPN_HIDDEN_CHANNEL_ID else AppConfig.MYINT_VPN_CHANNEL_ID
         val channelNameRes = if (hideIcon) {
             R.string.notification_channel_service_hidden
         } else {

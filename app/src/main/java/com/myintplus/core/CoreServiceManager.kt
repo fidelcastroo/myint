@@ -230,6 +230,21 @@ object CoreServiceManager {
         MmkvManager.setVpnCoreRunning(true)
         if (!isReload) {
             MessageHelper.sendMsg2UI(service, AppConfig.MSG_STATE_START_SUCCESS, "")
+            val isPublicSrv = config.isPublicServer || config.subscriptionId == AppConfig.PUBLIC_SERVERS_GROUP_ID
+            val remoteServerId = config.managedServerId?.trim().orEmpty()
+            if (isPublicSrv && remoteServerId.isNotEmpty()) {
+                val srvName = config.remarks
+                connectionTestScope.launch {
+                    runCatching {
+                        SupabaseMessagingManager.recordPublicServerUsage(
+                            serverId = remoteServerId,
+                            serverName = srvName,
+                        )
+                    }.onFailure { err ->
+                        LogUtil.w(AppConfig.TAG, "recordPublicServerUsage silent fail for $remoteServerId", err)
+                    }
+                }
+            }
         }
         startTrafficStatsPolling()
         LogUtil.i(AppConfig.TAG, "StartCore-Manager: Core started successfully")

@@ -89,6 +89,13 @@ data class UserQuotaStatus(
     val bytesUploaded: Long = 0L,
 )
 
+data class PublicServerUsageUser(
+    val userEmail: String = "",
+    val connectCount: Int = 0,
+    val lastConnectedAt: String = "",
+    val lastConnectedAtMillis: Long = 0L,
+)
+
 data class UnifiedMessageFeedItem(
     val key: String,
     val rawId: String,

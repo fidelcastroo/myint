@@ -115,15 +115,28 @@ object NetworkClientProvider {
         runCatching { sharedConnectionPool.evictAll() }
     }
 
+    val directClient: OkHttpClient by lazy {
+        sharedClient.newBuilder()
+            .proxy(Proxy.NO_PROXY)
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(12, TimeUnit.SECONDS)
+            .writeTimeout(12, TimeUnit.SECONDS)
+            .callTimeout(15, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(false)
+            .build()
+    }
+
     fun buildTunnelClient(useHttpFallback: Boolean = false): OkHttpClient {
+        val socksPort = SettingsManager.getSocksPort().takeIf { it in 1..65535 } ?: AppConfig.PORT_SOCKS.toInt()
+        val httpPort = SettingsManager.getHttpPort().takeIf { it in 1..65535 } ?: (socksPort + 1)
         val proxy = if (useHttpFallback) {
-            Proxy(Proxy.Type.HTTP, InetSocketAddress(AppConfig.LOOPBACK, SettingsManager.getHttpPort()))
+            Proxy(Proxy.Type.HTTP, InetSocketAddress(AppConfig.LOOPBACK, httpPort))
         } else {
-            Proxy(Proxy.Type.SOCKS, InetSocketAddress(AppConfig.LOOPBACK, SettingsManager.getSocksPort()))
+            Proxy(Proxy.Type.SOCKS, InetSocketAddress(AppConfig.LOOPBACK, socksPort))
         }
         return sharedClient.newBuilder()
             .proxy(proxy)
-            .connectTimeout(6, TimeUnit.SECONDS)
+            .connectTimeout(8, TimeUnit.SECONDS)
             .readTimeout(12, TimeUnit.SECONDS)
             .writeTimeout(12, TimeUnit.SECONDS)
             .callTimeout(15, TimeUnit.SECONDS)
@@ -132,35 +145,40 @@ object NetworkClientProvider {
     }
 
     /**
-     * Executes an HTTP request cleanly whether VPN is connected or idle:
-     * - When VPN core is running: tries local SOCKS5/HTTP tunnel first, falls back to direct client on IOException.
-     * - Retries up to 2 times on transient socket errors and evicts stale pooled sockets between attempts.
+     * Executes a Supabase HTTP request cleanly whether VPN is connected or idle:
+     * - When VPN core is running: tries local SOCKS5/HTTP tunnel (8s connect timeout) first,
+     *   then automatically falls back to direct Proxy.NO_PROXY client.
+     * - When VPN is disconnected: tries directly with 2 retries (1s / 2s backoff).
+     * Evicts stale pooled sockets on every timeout/failure.
      */
     @Throws(IOException::class)
     fun executeSupabaseResilient(request: Request): Response {
         val vpnRunning = runCatching { MmkvManager.isVpnCoreRunning() }.getOrDefault(false)
-        val clients = if (vpnRunning) {
+        val clients: List<Pair<OkHttpClient, Long>> = if (vpnRunning) {
             listOf(
-                buildTunnelClient(useHttpFallback = false),
-                buildTunnelClient(useHttpFallback = true),
-                sharedClient,
+                buildTunnelClient(useHttpFallback = false) to 300L,
+                buildTunnelClient(useHttpFallback = true) to 300L,
+                directClient to 0L,
             )
         } else {
-            listOf(sharedClient, sharedClient)
+            listOf(
+                directClient to 1_000L,
+                directClient to 2_000L,
+                directClient to 0L,
+            )
         }
 
         var lastException: IOException? = null
-        val maxAttempts = clients.size.coerceAtLeast(2)
-        for (attempt in 0 until maxAttempts) {
-            val client = clients[attempt.coerceAtMost(clients.lastIndex)]
+        for ((index, pair) in clients.withIndex()) {
+            val (client, retryDelayMs) = pair
             try {
                 return client.newCall(request).execute()
             } catch (e: IOException) {
                 lastException = e
                 evictIdleConnections()
-                if (attempt + 1 < maxAttempts) {
+                if (index + 1 < clients.size && retryDelayMs > 0L) {
                     try {
-                        Thread.sleep(200L * (attempt + 1))
+                        Thread.sleep(retryDelayMs)
                     } catch (ie: InterruptedException) {
                         Thread.currentThread().interrupt()
                         throw e
@@ -168,7 +186,27 @@ object NetworkClientProvider {
                 }
             }
         }
-        throw lastException ?: IOException("Request failed")
+        throw lastException ?: IOException("Bağlantı zaman aşımına uğradı")
+    }
+
+    fun formatNetworkErrorTr(error: Throwable?): String {
+        val msg = error?.message.orEmpty().lowercase()
+        return when {
+            error is java.net.SocketTimeoutException || msg.contains("etimedout") || msg.contains("timed out") || msg.contains("timeout") ->
+                "Sunucu bağlantısı zaman aşımına uğradı. Lütfen tekrar deneyin."
+            error is UnknownHostException || msg.contains("unable to resolve host") || msg.contains("eai_nodata") ->
+                "Sunucu adresi çözümlenemedi. İnternet bağlantınızı kontrol edin."
+            error is java.net.ConnectException || msg.contains("econnrefused") || msg.contains("failed to connect") ->
+                "Sunucuya bağlanılamadı. İnternet bağlantınızı kontrol edin."
+            msg.contains("enetunreach") || msg.contains("ehostunreach") || msg.contains("network is unreachable") ->
+                "İnternet bağlantısı yok. Lütfen ağ ayarlarınızı kontrol edin."
+            msg.contains("ssl") || msg.contains("certificate") ->
+                "Güvenli bağlantı kurulamadı."
+            error is IOException ->
+                "Bağlantı hatası oluştu. Lütfen tekrar deneyin."
+            else ->
+                error?.message?.takeIf { it.isNotBlank() && it.length < 140 } ?: "Bağlantı hatası oluştu."
+        }
     }
 
     internal fun resolveHostResilient(

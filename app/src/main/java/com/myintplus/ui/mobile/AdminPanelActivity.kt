@@ -20,7 +20,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -60,6 +64,8 @@ import com.myintplus.AppConfig
 import com.myintplus.R
 import com.myintplus.dto.AppUserItem
 import com.myintplus.dto.ManagedServerItem
+import com.myintplus.dto.MessagingFormatter
+import com.myintplus.dto.PublicServerUsageUser
 import com.myintplus.extension.toast
 import com.myintplus.extension.toastError
 import com.myintplus.handler.AdminPrivacy
@@ -107,12 +113,17 @@ class AdminPanelActivity : BaseComponentActivity() {
         var selectedTabIndex by remember { mutableIntStateOf(0) }
         val dashboard by adminViewModel.dashboard.collectAsStateWithLifecycle()
         val isLoading by adminViewModel.isLoading.collectAsStateWithLifecycle()
+        val resendingServerIds by adminViewModel.resendingServerIds.collectAsStateWithLifecycle()
+        val publicServerUsers by adminViewModel.publicServerUsers.collectAsStateWithLifecycle()
+        val publicServerUsersLoading by adminViewModel.publicServerUsersLoading.collectAsStateWithLifecycle()
+        val publicServerUsersError by adminViewModel.publicServerUsersError.collectAsStateWithLifecycle()
 
         var replyTarget by remember { mutableStateOf<ReplyTarget?>(null) }
         var bindTarget by remember { mutableStateOf<ManagedServerItem?>(null) }
         var renameTarget by remember { mutableStateOf<ManagedServerItem?>(null) }
         var deleteTarget by remember { mutableStateOf<ManagedServerItem?>(null) }
         var quotaTarget by remember { mutableStateOf<AppUserItem?>(null) }
+        var usersTarget by remember { mutableStateOf<ManagedServerItem?>(null) }
         var resetExpiredConfirmCount by remember { mutableStateOf<Int?>(null) }
 
         val usersByEmail = remember(dashboard.users) {
@@ -218,6 +229,7 @@ class AdminPanelActivity : BaseComponentActivity() {
                     AdminTab.Servers -> AdminServersTab(
                         servers = dashboard.managedServers,
                         usersByEmail = usersByEmail,
+                        resendingServerIds = resendingServerIds,
                         onBindClick = { bindTarget = it },
                         onRenameClick = { renameTarget = it },
                         onExtendClick = { server ->
@@ -228,6 +240,13 @@ class AdminPanelActivity : BaseComponentActivity() {
                             pickDateTime(context, baseMillis) { pickedMillis ->
                                 adminViewModel.extendManagedServer(signedInEmail, server, pickedMillis)
                             }
+                        },
+                        onResendClick = { server ->
+                            adminViewModel.resendManagedServer(signedInEmail, server)
+                        },
+                        onShowUsersClick = { server ->
+                            usersTarget = server
+                            adminViewModel.loadPublicServerUsers(server.id)
                         },
                         onDeleteClick = { deleteTarget = it },
                         onResetExpiredClick = { expiredCount ->
@@ -337,6 +356,20 @@ class AdminPanelActivity : BaseComponentActivity() {
                         onSuccess = { quotaTarget = null },
                     )
                 }
+            )
+        }
+
+        usersTarget?.let { server ->
+            AdminPublicServerUsersDialog(
+                server = server,
+                users = publicServerUsers,
+                isLoading = publicServerUsersLoading,
+                errorMessage = publicServerUsersError,
+                onRetry = { adminViewModel.loadPublicServerUsers(server.id) },
+                onDismiss = {
+                    usersTarget = null
+                    adminViewModel.clearPublicServerUsers()
+                },
             )
         }
 
@@ -733,6 +766,114 @@ private fun AdminMemberQuotaDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.action_back), color = IosGray)
+            }
+        }
+    )
+}
+
+@Composable
+private fun AdminPublicServerUsersDialog(
+    server: ManagedServerItem,
+    users: List<PublicServerUsageUser>,
+    isLoading: Boolean,
+    errorMessage: String?,
+    onRetry: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = {
+            Text(
+                text = stringResource(R.string.admin_public_users_title, server.serverName),
+                color = Color.White,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        text = {
+            when {
+                isLoading -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 24.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(
+                            color = Color(0xFF00D4FF),
+                            modifier = Modifier.size(30.dp),
+                        )
+                    }
+                }
+                !errorMessage.isNullOrBlank() -> {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = errorMessage,
+                            color = IosRed,
+                            fontSize = 13.sp,
+                        )
+                        TextButton(onClick = onRetry) {
+                            Text(
+                                text = stringResource(R.string.messages_refresh),
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                }
+                users.isEmpty() -> {
+                    Text(
+                        text = stringResource(R.string.admin_public_users_empty),
+                        color = IosGray,
+                        fontSize = 13.sp,
+                    )
+                }
+                else -> {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 60.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        items(users, key = { it.userEmail }) { item ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = item.userEmail,
+                                    color = Color.White,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = stringResource(
+                                        R.string.admin_public_users_row_meta,
+                                        item.connectCount,
+                                        MessagingFormatter.formatTurkishDateTime(item.lastConnectedAtMillis),
+                                    ),
+                                    color = IosGray,
+                                    fontSize = 12.sp,
+                                )
+                            }
+                            HorizontalDivider(
+                                thickness = 0.5.dp,
+                                color = IosSeparatorDark,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_back), color = Color(0xFF00D4FF))
             }
         }
     )

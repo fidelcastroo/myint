@@ -372,7 +372,6 @@ class MainViewModel(
                                     cacheMutex.withLock { groupDataCache.clear() }
                                 }
                                 setupGroupTab(forceRefresh = true).join()
-                                toastSuccess(R.string.cloud_backup_restored_toast)
                             }
                         } finally {
                             CloudSyncManager.endSignInRestore()
@@ -539,9 +538,7 @@ class MainViewModel(
                         unreadMessagesCount = syncSummary.unreadCount,
                     )
                 }
-                if (result is CloudSyncResult.Restored && result.serverCount > 0) {
-                    toastSuccess(R.string.cloud_backup_restored_toast)
-                } else if (result is CloudSyncResult.Error) {
+                if (result is CloudSyncResult.Error) {
                     LogUtil.w(AppConfig.TAG, "CloudSync restore error after sign-in: ${result.message}")
                 }
                 if (!syncSummary.syncError.isNullOrBlank()) {

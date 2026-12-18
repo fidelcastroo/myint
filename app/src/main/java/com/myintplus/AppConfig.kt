@@ -254,8 +254,8 @@ object AppConfig {
 
     /** Notification channel IDs and names. */
     // Use a new ID because Android does not let an app raise/lower an existing channel's importance.
-    const val RAY_NG_CHANNEL_ID = "CORE_M_CH_SILENT_V3"
-    const val RAY_NG_HIDDEN_CHANNEL_ID = "myint_vpn_hidden_v2"
+    const val MYINT_VPN_CHANNEL_ID = "CORE_M_CH_SILENT_V3"
+    const val MYINT_VPN_HIDDEN_CHANNEL_ID = "myint_vpn_hidden_v2"
 
     /** Protocols Scheme **/
     const val VMESS = "vmess://"

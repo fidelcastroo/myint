@@ -15,6 +15,7 @@ import com.myintplus.dto.BatchServerEntry
 import com.myintplus.dto.ManagedServerItem
 import com.myintplus.dto.MessageSyncSummary
 import com.myintplus.dto.MessagingFormatter
+import com.myintplus.dto.PublicServerUsageUser
 import com.myintplus.dto.RenewalRequestItem
 import com.myintplus.dto.UnifiedMessageFeedItem
 import com.myintplus.dto.UserQuotaStatus
@@ -22,6 +23,7 @@ import com.myintplus.dto.entities.ProfileItem
 import com.myintplus.helper.MessageNotificationHelper
 import com.myintplus.util.JsonUtil
 import com.myintplus.util.LogUtil
+import com.myintplus.util.NetworkClientProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -127,7 +129,7 @@ object SupabaseMessagingManager {
                 .addHeader("Content-Type", "application/json")
                 .addHeader("Accept", "application/json")
                 .build()
-            httpClient.newCall(req).execute().use { response ->
+            NetworkClientProvider.executeSupabaseResilient(req).use { response ->
                 val body = response.body?.string().orEmpty()
                 if (!response.isSuccessful) {
                     if (response.code == 400 || response.code == 401) {
@@ -156,7 +158,7 @@ object SupabaseMessagingManager {
 
     private fun executeWithAuthRetry(buildRequest: (bearer: String) -> Request): okhttp3.Response {
         val initialBearer = activeAuthBearer()
-        val response = httpClient.newCall(buildRequest(initialBearer)).execute()
+        val response = NetworkClientProvider.executeSupabaseResilient(buildRequest(initialBearer))
         if (response.code != 401 || initialBearer == CloudSyncConfig.SUPABASE_ANON_KEY) {
             return response
         }
@@ -167,7 +169,7 @@ object SupabaseMessagingManager {
             MmkvManager.clearSupabaseSession()
         }
         val retryBearer = if (refreshed) activeAuthBearer() else CloudSyncConfig.SUPABASE_ANON_KEY
-        return httpClient.newCall(buildRequest(retryBearer)).execute()
+        return NetworkClientProvider.executeSupabaseResilient(buildRequest(retryBearer))
     }
 
     internal fun parseAdminRpcResponse(body: String): Boolean {
@@ -1532,9 +1534,17 @@ object SupabaseMessagingManager {
         val appUsers = appUsersResult.array?.let(::parseUsers).orEmpty()
         val merged = mergeFallbackMembers(appUsers = appUsers, managedServers = fallbackServers)
 
+        val rpcErr = rpcResult.errorMessage?.takeIf { it.isNotBlank() }
+        val isRpcMissing = rpcErr != null && (
+            rpcErr.contains("HTTP 404", ignoreCase = true) ||
+                rpcErr.contains("PGRST202", ignoreCase = true) ||
+                rpcErr.contains("Could not find the function", ignoreCase = true)
+            )
         val errorParts = buildList {
-            rpcResult.errorMessage?.takeIf { it.isNotBlank() }?.let {
-                add("admin_get_members RPC: $it")
+            if (isRpcMissing) {
+                add("Üye listesi RPC eksik (HTTP 404). supabase_v247_update.sql dosyasını Supabase SQL Editor'de çalıştırın.")
+            } else if (rpcErr != null) {
+                add("admin_get_members RPC: $rpcErr")
             }
             appUsersResult.errorMessage?.takeIf { it.isNotBlank() }?.let {
                 add("app_users: $it")
@@ -2220,6 +2230,132 @@ object SupabaseMessagingManager {
         )
     }
 
+    suspend fun recordPublicServerUsage(
+        serverId: String,
+        serverName: String? = null,
+        userEmail: String? = null,
+    ): Boolean = withContext(Dispatchers.IO) {
+        val cleanServerId = serverId.trim()
+        val cleanEmail = AdminPrivacy.normalizeEmail(userEmail ?: MmkvManager.getSignedInEmail())
+        if (cleanServerId.isEmpty() || cleanEmail.isEmpty() || !CloudSyncConfig.isConfigured()) {
+            return@withContext false
+        }
+        runCatching {
+            ensureValidSession()
+            val url = "${CloudSyncConfig.SUPABASE_URL}/rest/v1/rpc/${CloudSyncConfig.RPC_RECORD_PUBLIC_SERVER_USAGE}"
+            val payload = JsonObject().apply {
+                addProperty("p_server_id", cleanServerId)
+                serverName?.trim()?.takeIf { it.isNotEmpty() }?.let { addProperty("p_server_name", it) }
+                addProperty("p_user_email", cleanEmail)
+            }
+            val err = postRpcScalarOrError(url, payload)
+            if (err != null) {
+                LogUtil.w(AppConfig.TAG, "recordPublicServerUsage failed for $cleanServerId: $err")
+                false
+            } else {
+                true
+            }
+        }.getOrElse { err ->
+            LogUtil.w(AppConfig.TAG, "recordPublicServerUsage exception for $cleanServerId", err)
+            false
+        }
+    }
+
+    suspend fun fetchPublicServerUsers(
+        serverId: String,
+    ): Pair<List<PublicServerUsageUser>, String?> = withContext(Dispatchers.IO) {
+        if (!requireVerifiedAdmin()) {
+            return@withContext emptyList<PublicServerUsageUser>() to "Yönetici doğrulaması gerekli"
+        }
+        val cleanServerId = serverId.trim()
+        if (cleanServerId.isEmpty()) {
+            return@withContext emptyList<PublicServerUsageUser>() to "Sunucu kimliği bulunamadı"
+        }
+        if (!CloudSyncConfig.isConfigured()) {
+            return@withContext emptyList<PublicServerUsageUser>() to "Supabase yapılandırılmadı"
+        }
+        ensureValidSession()
+        val adminEmail = AdminPrivacy.normalizeEmail(MmkvManager.getSignedInEmail())
+        val rpcUrl = "${CloudSyncConfig.SUPABASE_URL}/rest/v1/rpc/${CloudSyncConfig.RPC_ADMIN_GET_PUBLIC_SERVER_USERS}"
+        val payload = JsonObject().apply {
+            if (adminEmail.isNotEmpty()) {
+                addProperty("p_admin_email", adminEmail)
+            }
+            addProperty("p_server_id", cleanServerId)
+        }
+        val rpcRes = postRpcJsonArrayDetailed(rpcUrl, payload)
+        if (rpcRes.array != null) {
+            return@withContext parsePublicServerUsers(rpcRes.array) to null
+        }
+        val err = rpcRes.errorMessage.orEmpty()
+        val friendly = if (err.contains("HTTP 404", ignoreCase = true) || err.contains("PGRST202", ignoreCase = true)) {
+            "Kullananlar RPC bulunamadı. supabase_v247_update.sql dosyasını Supabase SQL Editor'de çalıştırın."
+        } else {
+            err.ifBlank { "Kullanan listesi alınamadı." }
+        }
+        emptyList<PublicServerUsageUser>() to friendly
+    }
+
+    suspend fun resendManagedServer(server: ManagedServerItem): MessagingOpResult = withContext(Dispatchers.IO) {
+        if (!requireVerifiedAdmin()) {
+            return@withContext MessagingOpResult.Error("Yönetici doğrulaması gerekli")
+        }
+        if (server.id.isBlank()) {
+            return@withContext MessagingOpResult.Error("Sunucu kimliği bulunamadı")
+        }
+        if (!CloudSyncConfig.isConfigured()) {
+            return@withContext MessagingOpResult.Error("Supabase yapılandırılmadı")
+        }
+        ensureValidSession()
+        val nowIso = MessagingFormatter.toIsoUtcString(System.currentTimeMillis())
+        val isPublicSrv = server.isPublic || server.targetEmail.equals(AppConfig.PUBLIC_SERVER_TARGET_EMAIL, ignoreCase = true)
+        val patchBody = JsonObject().apply {
+            addProperty("updated_at", nowIso)
+            addProperty("is_updated_badge", !isPublicSrv)
+        }
+        val patchUrl = "${CloudSyncConfig.SUPABASE_URL}/rest/v1/${CloudSyncConfig.TABLE_MANAGED_SERVERS}" +
+            "?id=eq.${encodeQueryValue(server.id)}"
+        val patchRes = patchRows(patchUrl, patchBody)
+        if (patchRes is MessagingOpResult.Error) {
+            return@withContext patchRes
+        }
+        if (!isPublicSrv) {
+            val targetEmail = AdminPrivacy.normalizeEmail(server.targetEmail)
+            if (targetEmail.isNotEmpty()) {
+                val safeName = AdminPrivacy.maskSensitiveText(server.serverName).ifBlank { "Sunucu" }
+                val notifyPayload = JsonObject().apply {
+                    addProperty("user_email", targetEmail)
+                    addProperty("user_name", targetEmail.substringBefore('@').ifBlank { "Kullanıcı" })
+                    addProperty("sender_role", "admin")
+                    addProperty("category", "server_update")
+                    addProperty("title", "Sunucu Yeniden Gönderildi")
+                    addProperty("body", "'$safeName' sunucunuz yönetici tarafından yeniden gönderildi ve güncellendi.")
+                    addProperty("is_read", false)
+                }
+                val notifyRes = postRow(CloudSyncConfig.TABLE_APP_MESSAGES, notifyPayload)
+                if (notifyRes is MessagingOpResult.Error) {
+                    LogUtil.w(AppConfig.TAG, "Resend notification failed for ${server.id}: ${notifyRes.message}")
+                }
+            }
+        }
+        MessagingOpResult.Success
+    }
+
+    private fun parsePublicServerUsers(array: JsonArray): List<PublicServerUsageUser> =
+        array.mapNotNull { el ->
+            if (!el.isJsonObject) return@mapNotNull null
+            val o = el.asJsonObject
+            val email = AdminPrivacy.normalizeEmail(o.str("user_email"))
+            if (email.isEmpty()) return@mapNotNull null
+            val lastAt = o.str("last_connected_at")
+            PublicServerUsageUser(
+                userEmail = email,
+                connectCount = o.longVal("connect_count", 1L).toInt().coerceAtLeast(1),
+                lastConnectedAt = lastAt,
+                lastConnectedAtMillis = MessagingFormatter.parseTimestampMillis(lastAt),
+            )
+        }
+
     private fun requireVerifiedAdmin(): Boolean {
         val email = MmkvManager.getSignedInEmail()
         return AdminPrivacy.isVerifiedAdmin(email, MmkvManager.isAdminVerifiedForEmail(email))
@@ -2438,7 +2574,7 @@ object SupabaseMessagingManager {
             }
         } catch (e: Exception) {
             LogUtil.w(AppConfig.TAG, "Supabase GET failed for $url", e)
-            JsonArrayFetchResult(errorMessage = e.message ?: e.javaClass.simpleName)
+            JsonArrayFetchResult(errorMessage = NetworkClientProvider.formatNetworkErrorTr(e))
         }
     }
 
@@ -2467,7 +2603,7 @@ object SupabaseMessagingManager {
             }
         } catch (e: Exception) {
             LogUtil.w(AppConfig.TAG, "Supabase RPC failed for $url", e)
-            JsonArrayFetchResult(errorMessage = e.message ?: e.javaClass.simpleName)
+            JsonArrayFetchResult(errorMessage = NetworkClientProvider.formatNetworkErrorTr(e))
         }
     }
 
@@ -2491,7 +2627,7 @@ object SupabaseMessagingManager {
             }
         } catch (e: Exception) {
             LogUtil.w(AppConfig.TAG, "Supabase RPC scalar failed for $url", e)
-            e.message ?: e.javaClass.simpleName
+            NetworkClientProvider.formatNetworkErrorTr(e)
         }
     }
 
@@ -2517,7 +2653,7 @@ object SupabaseMessagingManager {
             }
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "Supabase POST $table failed", e)
-            MessagingOpResult.Error(e.message ?: e.javaClass.simpleName)
+            MessagingOpResult.Error(NetworkClientProvider.formatNetworkErrorTr(e))
         }
     }
 
@@ -2542,7 +2678,7 @@ object SupabaseMessagingManager {
             }
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "Supabase PATCH failed", e)
-            MessagingOpResult.Error(e.message ?: e.javaClass.simpleName)
+            MessagingOpResult.Error(NetworkClientProvider.formatNetworkErrorTr(e))
         }
     }
 
@@ -2590,7 +2726,7 @@ object SupabaseMessagingManager {
             }
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "Supabase DELETE failed", e)
-            MessagingOpResult.Error(e.message ?: e.javaClass.simpleName)
+            MessagingOpResult.Error(NetworkClientProvider.formatNetworkErrorTr(e))
         }
     }
 

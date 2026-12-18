@@ -732,9 +732,12 @@ internal fun AdminMembersTab(
 internal fun AdminServersTab(
     servers: List<ManagedServerItem>,
     usersByEmail: Map<String, AppUserItem>,
+    resendingServerIds: Set<String> = emptySet(),
     onBindClick: (ManagedServerItem) -> Unit,
     onRenameClick: (ManagedServerItem) -> Unit,
     onExtendClick: (ManagedServerItem) -> Unit,
+    onResendClick: (ManagedServerItem) -> Unit = {},
+    onShowUsersClick: (ManagedServerItem) -> Unit = {},
     onDeleteClick: (ManagedServerItem) -> Unit,
     onResetExpiredClick: (Int) -> Unit,
 ) {
@@ -913,6 +916,57 @@ internal fun AdminServersTab(
                                 fontSize = 12.sp,
                                 maxLines = 1
                             )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val isResending = resendingServerIds.contains(server.id)
+                        OutlinedButton(
+                            onClick = { onResendClick(server) },
+                            enabled = !isResending,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(
+                                1.dp,
+                                if (isResending) IosSeparatorDark else Color(0xFFF59E0B).copy(alpha = 0.65f)
+                            ),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("admin_resend_server_${server.id}")
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    if (isResending) R.string.admin_action_resending
+                                    else R.string.admin_action_resend
+                                ),
+                                color = if (isResending) IosGray else Color(0xFFF59E0B),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                        }
+                        if (isPublicSrv) {
+                            OutlinedButton(
+                                onClick = { onShowUsersClick(server) },
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, Color(0xFF00D4FF).copy(alpha = 0.65f)),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("admin_public_users_${server.id}")
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.admin_action_public_users),
+                                    color = Color(0xFF00D4FF),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 }

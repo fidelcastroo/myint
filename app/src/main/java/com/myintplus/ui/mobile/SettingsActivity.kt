@@ -51,7 +51,6 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.myintplus.AppConfig
 import com.myintplus.BuildConfig
 import com.myintplus.R
-import com.myintplus.dto.MessagingFormatter
 import com.myintplus.handler.AppIconManager
 import com.myintplus.handler.MmkvManager
 import com.myintplus.handler.MmkvManager.rememberMmkvBool
@@ -83,7 +82,6 @@ class SettingsActivity : BaseComponentActivity() {
                 viewModel.refreshBatteryOptimizationState()
                 viewModel.refreshLocalProxyState()
                 viewModel.refreshMtuState()
-                viewModel.refreshCloudBackupState()
             }
         }
     }
@@ -118,8 +116,6 @@ fun SettingsScreen(
     val socksPort by viewModel.socksPort.collectAsStateWithLifecycle()
     val httpPort by viewModel.httpPort.collectAsStateWithLifecycle()
     val mtuSummary by viewModel.mtuSummary.collectAsStateWithLifecycle()
-    val lastCloudSyncMillis by viewModel.lastCloudSyncMillis.collectAsStateWithLifecycle()
-    val isSignedIn by viewModel.isSignedIn.collectAsStateWithLifecycle()
     val selectedIcon by AppIconManager.selectedIcon.collectAsStateWithLifecycle()
     val selectedTheme by ThemeEngine.selectedTheme.collectAsStateWithLifecycle()
 
@@ -303,24 +299,6 @@ fun SettingsScreen(
                         hideVpnIcon = enabled
                         viewModel.onHideVpnIconToggled(enabled)
                     }
-                )
-            }
-
-            PreferenceGroupHeader(title = stringResource(R.string.title_cloud_backup_section))
-            IosGroupedCard {
-                val cloudSubtitle = when {
-                    !isSignedIn -> stringResource(R.string.cloud_sync_sign_in_required)
-                    lastCloudSyncMillis > 0L -> stringResource(
-                        R.string.summary_cloud_sync_last,
-                        MessagingFormatter.formatTurkishDateTime(lastCloudSyncMillis)
-                    )
-                    else -> stringResource(R.string.summary_cloud_sync_never)
-                }
-                SettingsMenuItem(
-                    title = stringResource(R.string.title_cloud_sync_now),
-                    subtitle = cloudSubtitle,
-                    modifier = Modifier.testTag("cloud_sync_now_button"),
-                    onClick = { viewModel.syncCloudBackupNow() }
                 )
             }
 
