@@ -1,0 +1,21 @@
+[
+  {
+    "remarks": "LAN IP Bypass",
+    "outboundTag": "direct",
+    "ip": [
+      "geoip:private"
+    ]
+  },
+  {
+    "remarks": "LAN Domain Bypass",
+    "outboundTag": "direct",
+    "domain": [
+      "geosite:private"
+    ]
+  },
+  {
+    "remarks": "Global Proxy",
+    "network": "tcp,udp",
+    "outboundTag": "proxy"
+  }
+]

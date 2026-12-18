@@ -1,0 +1,45 @@
+package com.myintplus.handler
+
+import com.myintplus.security.SecurityVault
+
+/**
+ * Cloud endpoint and schema identifiers backed by SecurityVault.
+ * @author Rıdvan Bişi
+ */
+object CloudSyncConfig {
+    val SUPABASE_URL: String
+        get() = SecurityVault.getSupabaseUrl()
+
+    val SUPABASE_ANON_KEY: String
+        get() = SecurityVault.getSupabaseAnonKey()
+
+    const val TABLE_USER_BACKUPS = "user_backups"
+    const val TABLE_USER_CLOUD_BACKUPS = "user_cloud_backups"
+    const val TABLE_APP_ANNOUNCEMENTS = "app_announcements"
+    const val TABLE_APP_MESSAGES = "app_messages"
+    const val TABLE_MANAGED_SERVERS = "managed_servers"
+    const val TABLE_RENEWAL_REQUESTS = "renewal_requests"
+    const val TABLE_APP_USERS = "app_users"
+    const val TABLE_MEMBER_USAGE = "member_usage"
+    const val TABLE_PUBLIC_SERVER_USAGE = "public_server_usage"
+
+    const val RPC_CHECK_IS_ADMIN = "check_is_admin"
+    const val RPC_ADMIN_GET_MEMBERS = "admin_get_members"
+    const val RPC_REPORT_MEMBER_USAGE = "report_member_usage"
+    const val RPC_INCREMENT_USER_TRAFFIC = "increment_user_traffic"
+    const val RPC_ADMIN_UPSERT_SERVER = "admin_upsert_server"
+    const val RPC_ADMIN_BATCH_UPSERT_SERVERS = "admin_batch_upsert_servers"
+    const val RPC_GET_USER_MANAGED_SERVERS = "get_user_managed_servers"
+    const val RPC_UPSERT_CLOUD_BACKUP = "upsert_cloud_backup"
+    const val RPC_GET_CLOUD_BACKUP = "get_cloud_backup"
+    const val RPC_RECORD_PUBLIC_SERVER_USAGE = "record_public_server_usage"
+    const val RPC_ADMIN_GET_PUBLIC_SERVER_USERS = "admin_get_public_server_users"
+    const val RPC_ADMIN_SET_USER_QUOTA = "admin_set_user_quota"
+    const val RPC_GET_USER_QUOTA_STATUS = "get_user_quota_status"
+
+    fun isConfigured(): Boolean {
+        val url = SUPABASE_URL
+        val key = SUPABASE_ANON_KEY
+        return (url.startsWith("https://") || url.startsWith("http://")) && key.isNotBlank()
+    }
+}

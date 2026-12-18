@@ -1,0 +1,803 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_widget_name">Anahtar</string>
+    <string name="app_tile_name">Anahtar</string>
+    <string name="app_tile_first_use">Bu özelliği kullanmadan önce uygulamaya bir profil ekleyin.</string>
+    <string name="navigation_drawer_open">Gezinme menüsünü aç</string>
+    <string name="navigation_drawer_close">Gezinme menüsünü kapat</string>
+    <string name="migration_success">Veri aktarımı başarılı!</string>
+    <string name="action_stop_service">Servisi durdur</string>
+    <string name="action_ok">Tamam</string>
+    <string name="action_cancel">İptal</string>
+    <string name="migration_fail">Veri aktarımı başarısız!</string>
+    <string name="pull_down_to_refresh">Yenilemek için aşağı çekin!</string>
+
+    <string name="notification_channel_service">myint servisi</string>
+    <string name="notification_channel_subscription_updates">Abonelik güncellemeleri</string>
+    <string name="notification_channel_connection_checks">Bağlantı kontrolleri</string>
+    <string name="notification_action_stop_v2ray">Durdur</string>
+    <string name="toast_permission_denied">İzin reddedildi</string>
+    <string name="toast_permission_denied_notification">Bildirim izni reddedildi</string>
+    <string name="notification_action_more">Daha fazlası için dokunun</string>
+    <string name="toast_services_start">Servis başlatılıyor</string>
+    <string name="toast_services_stop">Servis durduruluyor</string>
+    <string name="toast_services_success">Servis başarıyla başlatıldı</string>
+    <string name="toast_services_failure">Servis başlatılamadı</string>
+
+    <string name="title_server">Yapılandırma</string>
+    <string name="title_add_config">Yapılandırma ekle</string>
+    <string name="section_import">İçe aktar</string>
+    <string name="section_protocol">Protokol</string>
+    <string name="menu_item_add_config">Yapılandırma ekle</string>
+    <string name="menu_item_save_config">Kaydet</string>
+    <string name="menu_item_edit_config">Yapılandırmayı düzenle</string>
+    <string name="menu_item_del_config">Yapılandırmayı sil</string>
+    <string name="menu_item_import_config_qrcode">QR kodundan içe aktar</string>
+    <string name="menu_item_import_config_clipboard">Panodan içe aktar</string>
+    <string name="menu_item_import_config_local">Yerel dosyadan içe aktar</string>
+    <string name="menu_item_import_config_policy_group">[İlke grubu] ekle</string>
+    <string name="menu_item_import_config_proxy_chain">[Proxy zinciri] ekle</string>
+    <string name="menu_item_import_config_manually_vmess">[VMess] ekle</string>
+    <string name="menu_item_import_config_manually_vless">[VLESS] ekle</string>
+    <string name="menu_item_import_config_manually_ss">[Shadowsocks] ekle</string>
+    <string name="menu_item_import_config_manually_socks">[SOCKS] ekle</string>
+    <string name="menu_item_import_config_manually_http">[HTTP] ekle</string>
+    <string name="menu_item_import_config_manually_trojan">[Trojan] ekle</string>
+    <string name="menu_item_import_config_manually_wireguard">[WireGuard] ekle</string>
+    <string name="menu_item_import_config_manually_hysteria2">[Hysteria2] ekle</string>
+    <string name="menu_item_import_config_manually_masque">[MASQUE] ekle</string>
+    <string name="confirm_delete_visible_profiles">Şu anda gösterilen tüm profilleri silmek istediğinize emin misiniz?</string>
+    <string name="confirm_delete_duplicate_profiles">Şu anda gösterilen tüm yinelenen profilleri silmek istediğinize emin misiniz?</string>
+    <string name="confirm_delete_invalid_profiles">Lütfen önce profilleri test edin. Şu anda gösterilen tüm geçersiz profilleri silmek istediğinize emin misiniz?</string>
+    <string name="confirm_delete_profile">Bu profili silmek istediğinize emin misiniz?</string>
+    <string name="confirm_delete_policy_group">Bu ilke grubunu silmek istediğinize emin misiniz?</string>
+    <string name="confirm_delete_proxy_chain_member">Bu zincir üyesini silmek istediğinize emin misiniz?</string>
+    <string name="confirm_delete_routing_rule">Bu yönlendirme kuralını silmek istediğinize emin misiniz?</string>
+    <string name="confirm_delete_subscription_group">Bu abonelik grubunu silmek istediğinize emin misiniz?</string>
+    <string name="confirm_delete_asset_file">Bu varlık dosyasını silmek istediğinize emin misiniz?</string>
+    <string name="confirm_delete_asset_source">Bu varlık kaynağını silmek istediğinize emin misiniz?</string>
+    <string name="server_lab_remarks">Açıklama</string>
+    <string name="server_lab_address">Adres</string>
+    <string name="server_lab_port">Port</string>
+    <string name="server_lab_id">Kimlik (ID)</string>
+    <string name="server_lab_security">Güvenlik</string>
+    <string name="server_lab_network">Ağ</string>
+    <string name="server_lab_more_function">Aktarım</string>
+    <string name="server_lab_head_type">Başlık türü</string>
+    <string name="server_lab_mode_type">gRPC modu</string>
+    <string name="server_lab_request_host">Ana bilgisayar (Host)</string>
+    <string name="server_lab_request_host_quic">QUIC güvenliği</string>
+    <string name="server_lab_request_host_grpc">gRPC Yetkisi (Authority)</string>
+    <string name="server_lab_request_host_masque">MASQUE ana bilgisayarı</string>
+    <string name="server_lab_path">Yol (Path)</string>
+    <string name="server_lab_path_quic">QUIC anahtarı</string>
+    <string name="server_lab_path_kcp">kcp çekirdeği (seed)</string>
+    <string name="server_lab_path_masque">MASQUE yolu</string>
+    <string name="server_lab_stream_fingerprint">Parmak izi</string>
+    <string name="server_lab_allow_insecure" translatable="false">allowInsecure</string>
+    <string name="server_lab_address3">Adres</string>
+    <string name="server_lab_port3">Port</string>
+    <string name="server_lab_id3">Parola</string>
+    <string name="server_lab_security3">Güvenlik</string>
+    <string name="server_lab_id4">Parola (isteğe bağlı)</string>
+    <string name="server_lab_security4">Kullanıcı (isteğe bağlı)</string>
+    <string name="server_lab_encryption">Şifreleme</string>
+    <string name="server_lab_flow">Akış (flow)</string>
+    <string name="server_lab_preshared_key">PreSharedKey (isteğe bağlı)</string>
+    <string name="server_lab_reserved">Reserved (isteğe bağlı, virgülle ayrılmış)</string>
+    <string name="server_lab_local_address">Yerel adres (isteğe bağlı IPv4/IPv6, virgülle ayrılmış)</string>
+    <string name="server_lab_local_address_hint">Boş bırakılırsa varsayılan: %1$s. IPv6 adresleri yalnızca IPv6 etkinleştirildiğinde kullanılır.</string>
+    <string name="server_lab_local_mtu">MTU (isteğe bağlı, varsayılan 1420)</string>
+    <string name="server_lab_remote_dns">Uzak DNS (isteğe bağlı, virgülle ayrılmış IPv4/IPv6)</string>
+    <string name="server_lab_remote_dns_hint">Boş bırakılırsa varsayılan: %1$s. IPv6 adresleri yalnızca IPv6 etkinleştirildiğinde kullanılır.</string>
+    <string name="server_lab_kcp_mtu">mKCP MTU (isteğe bağlı, varsayılan 1350)</string>
+    <string name="server_lab_kcp_tti">mKCP TTI (isteğe bağlı, varsayılan 50 ms)</string>
+    <string name="toast_success">Başarılı</string>
+    <string name="toast_failure">Başarısız</string>
+    <string name="toast_none_data">Kullanılabilir veri yok</string>
+    <string name="toast_incorrect_protocol">Hatalı protokol</string>
+    <string name="toast_decoding_failed">Çözümleme başarısız</string>
+    <string name="title_file_chooser">Bir yapılandırma seçin</string>
+    <string name="toast_require_file_manager">Lütfen bir dosya yöneticisi yükleyin.</string>
+    <string name="server_customize_config">Yapılandırmayı özelleştir</string>
+    <string name="toast_config_file_invalid">Geçersiz yapılandırma</string>
+    <string name="server_lab_content">İçerik</string>
+    <string name="toast_none_data_clipboard">Panoda veri yok</string>
+    <string name="toast_invalid_url">Geçersiz URL</string>
+    <string name="toast_insecure_url_protocol">Güvensiz HTTP abonelik URL\'si kullanmayın</string>
+    <string name="server_lab_need_inbound">Gelen (inbound) portun ayarlarla eşleştiğinden emin olun</string>
+    <string name="toast_malformed_json">Geçersiz yapılandırma.</string>
+    <string name="server_lab_request_host6">Ana bilgisayar (SNI) (isteğe bağlı)</string>
+    <string name="toast_action_not_allowed">İşleme izin verilmiyor</string>
+    <string name="server_obfs_password">Obfs parolası</string>
+    <string name="server_obfs_type">Obfs türü</string>
+    <string name="server_lab_min_packet_size">Minimum paket boyutu (isteğe bağlı, varsayılan 512)</string>
+    <string name="server_lab_max_packet_size">Maksimum paket boyutu (isteğe bağlı, varsayılan 1200)</string>
+    <string name="server_lab_port_hop">Port hopping (portu geçersiz kılar)</string>
+    <string name="server_lab_port_hop_interval">Port hopping aralığı (saniye)</string>
+    <string name="server_lab_bandwidth_down">İndirme bant genişliği (desteklenen birimler: k/m/g/t)</string>
+    <string name="server_lab_bandwidth_up">Yükleme bant genişliği (desteklenen birimler: k/m/g/t)</string>
+    <string name="server_lab_xhttp_mode">XHTTP Modu</string>
+    <string name="server_lab_xhttp_extra">XHTTP Ekstra ham JSON, biçim: { XHTTPObject }</string>
+    <string name="server_lab_xdrive_service">xdrive servisi</string>
+    <string name="server_lab_xdrive_remote_folder">xdrive uzak klasörü</string>
+    <string name="server_lab_xdrive_secrets">xdrive gizli anahtarları, virgülle ayrılmış (Google Drive: ClientID,ClientSecret,RefreshToken; S3: AccessKey,SecretKey[,SessionToken])</string>
+    <string name="server_lab_xdrive_extra">xdrive Ekstra ham JSON, biçim: { XDriveObject } (s3, template, xmux…)</string>
+    <string name="server_lab_final_mask">finalMask ham JSON, biçim: { FinalMaskObject }</string>
+    <string name="server_lab_verify_peer_cert_by_name">Eş sertifikasını ada göre doğrula</string>
+    <string name="server_lab_pinned_ca256">Sertifika parmak izi (SHA-256)</string>
+    <string name="server_lab_browser_dialer">Tarayıcı Çeviricisini (Browser Dialer) Etkinleştir</string>
+    <string name="server_lab_browser_dialer_tip">Yalnızca xhttp (packet-up) ve ws çıkışlarını destekler; TLS ile ilgili ayarlar yok sayılabilir veya çakışabilir</string>
+    <string name="toast_allow_insecure_deprecated">Mevcut düğüm şifrelenmemiş bir bağlantı kullanıyor. İletişiminiz ağ üzerindeki ara cihazlar tarafından doğrudan izlenebilir.\nGüvenlik nedenleriyle bu tür düğümlere Xray çekirdeği 26.2.6+ ile bağlanılamaz.\nLütfen TLS gibi güvenlik şifrelemelerini etkinleştirin veya pinnedCA256 sertifikasını sabitleyin.\nBir sağlayıcı düğümüyse teknik yükseltme için Myint yöneticisi ile iletişime geçin.</string>
+    <string name="pinned_ca256_action_fetch">Sertifika parmak izini al</string>
+    <string name="toast_fetch_cert_sha256_success">Sertifika parmak izi başarıyla alındı</string>
+    <string name="toast_fetch_cert_sha256_failed">Sertifika parmak izi alınamadı</string>
+
+    <string name="toast_asset_copy_failed">Dosya kopyalanamadı, lütfen Dosya Yöneticisi kullanın</string>
+    <string name="menu_item_add_asset">Varlık ekle</string>
+    <string name="menu_item_add_file">Dosya ekle</string>
+    <string name="menu_item_add_url">URL ekle</string>
+    <string name="menu_item_scan_qrcode">QR kodunu tara</string>
+    <string name="menu_item_download_file">Dosyaları indir</string>
+    <string name="title_user_asset_add_url">Varlık URL\'si ekle</string>
+    <string name="msg_file_not_found">Dosya bulunamadı</string>
+    <string name="msg_remark_is_duplicate">Bu ad zaten mevcut</string>
+    <string name="asset_geo_files_sources">Geo dosya kaynağı (isteğe bağlı)</string>
+
+    <string name="msg_dialog_progress">Yükleniyor</string>
+    <string name="menu_item_search">Ara</string>
+    <string name="menu_item_select_all">Tümünü seç</string>
+    <string name="menu_item_invert_selection">Seçimi tersine çevir</string>
+    <string name="msg_enter_keywords">Anahtar kelime girin</string>
+    <string name="switch_bypass_apps_mode">Atlama Modu</string>
+    <string name="menu_item_select_proxy_app">Proxy uygulanacak uygulamaları otomatik seç</string>
+    <string name="msg_downloading_content">İçerik indiriliyor</string>
+    <string name="menu_item_export_proxy_app">Panoya aktar</string>
+    <string name="menu_item_import_proxy_app">Panodan içe aktar</string>
+    <string name="per_app_proxy_settings">Uygulama bazlı ayarlar</string>
+    <string name="per_app_proxy_settings_enable">Uygulama bazlı modu etkinleştir</string>
+    <string name="app_picker_unknown_app">Bilinmeyen uygulama (UID tanınmadı)</string>
+
+    <string name="title_settings">Ayarlar</string>
+    <string name="title_advanced">Gelişmiş</string>
+    <string name="title_core_settings">Çekirdek</string>
+    <string name="title_core_and_dns_settings">Çekirdek &amp; DNS</string>
+    <string name="section_more_settings">Diğer ayarlar</string>
+    <string name="title_pref_per_app_proxy">Uygulama bazlı proxy</string>
+    <string name="summary_pref_per_app_proxy">Genel: işaretli uygulamalar proxy kullanır, işaretsizler doğrudan bağlanır;\nAtlama modu: işaretli uygulamalar doğrudan bağlanır, işaretsizler proxy kullanır.\nProxy kullanacak uygulamaları otomatik seçme seçeneği menüdedir.</string>
+    <string name="title_pref_is_booted">Cihaz açılışında bağlan</string>
+    <string name="summary_pref_is_booted">Cihaz başlatıldıktan sonra seçili sunucuya otomatik bağlan. Android arka plan başlatmalarını kısıtlayabilir.</string>
+    <string name="title_system_vpn_settings">Sistem VPN ayarları</string>
+    <string name="summary_system_vpn_settings">Cihaz destekliyorsa Her Zaman Açık VPN ayarlamak için Android VPN ayarlarını aç.</string>
+    <string name="toast_system_vpn_settings_unavailable">Sistem VPN ayarları kullanılamıyor.</string>
+
+    <string name="subscription_updater_job_tips">Görev arka planda çalışacak ve ilerleme bilgisi bildirimde görüntülenecektir.</string>
+    <string name="title_pref_auto_test_after_update_subscription">Abonelik güncelledikten sonra otomatik test et</string>
+    <string name="summary_pref_auto_test_after_update_subscription">Otomatik test uzun sürer. Etkinleştirilirse arka planda, aksi halde mevcut sayfada çalışır.</string>
+    <string name="title_pref_auto_remove_invalid_after_test">Test sonrası geçersiz yapılandırmaları otomatik sil</string>
+    <string name="summary_pref_auto_remove_invalid_after_test">Test sonuçları kesin olmayabilir; silinen yapılandırmalar geri getirilemez.</string>
+    <string name="title_pref_auto_sort_after_test">Test sonrası otomatik sırala</string>
+    <string name="summary_pref_auto_sort_after_test">Test sonuçları kesin olmayabilir.</string>
+
+    <string name="title_pref_mux_enabled">Mux (Çoklu Akış Hızlandırma)</string>
+    <string name="summary_pref_mux_enabled">Tek bağlantı üzerinden çoklu akış taşıyarak gecikmeyi azaltır ve hızı artırır</string>
+    <string name="title_pref_mux_concurrency">TCP bağlantıları (-1 ile 1024 arası)</string>
+    <string name="title_pref_mux_xudp_concurrency">XUDP bağlantıları (-1 ile 1024 arası)</string>
+    <string name="title_pref_mux_xudp_quic">Mux tünelinde QUIC işleme</string>
+    <string-array name="mux_xudp_quic_entries">
+        <item>reddet</item>
+        <item>izin ver</item>
+        <item>atla</item>
+    </string-array>
+
+    <string name="title_pref_speed_enabled">Hız göstergesi</string>
+    <string name="summary_pref_speed_enabled">Bildirimde anlık hızı göster</string>
+
+    <string name="summary_pref_sniffing_enabled">Trafikten hedef alan adlarını algıla</string>
+    <string name="summary_pref_route_only_enabled">Alan adını yalnızca yönlendirme için kullan</string>
+
+    <string name="title_pref_local_dns_enabled">Yerel DNS</string>
+    <string name="summary_pref_local_dns_enabled">DNS çekirdeğin DNS modülü ile işlenir</string>
+
+    <string name="summary_pref_fake_dns_enabled">Sahte IP adresleri döndürür</string>
+
+    <string name="title_pref_ipv6_enabled">IPv6\'yı etkinleştir</string>
+    <string name="summary_pref_ipv6_enabled">VPN arayüzüne IPv6 adresi ve rotası ekle</string>
+
+    <string name="title_pref_prefer_ipv6">IPv6\'yı tercih et</string>
+    <string name="summary_pref_prefer_ipv6">Alan adı çözerken IPv6 adreslerini öne al</string>
+
+    <string name="title_pref_remote_dns">Uzak DNS</string>
+    <string name="title_pref_vpn_bypass_lan">VPN modunda LAN</string>
+    <string name="title_pref_vpn_interface_address">VPN arayüz adresi</string>
+
+    <string name="title_pref_domestic_dns">Doğrudan DNS</string>
+
+    <string name="title_pref_dns_validate_region">Bölgeyi doğrula</string>
+    <string name="summary_pref_dns_validate_region">Uyuşmazlıkta uzak DNS\'e geç</string>
+
+    <string name="title_dns_parallel_query">DNS paralel sorgu</string>
+    <string name="summary_dns_parallel_query">En hızlı yanıtı kullan</string>
+    <string name="summary_dns_serve_stale">Süresi dolan sonuçlar geçici kullanılır</string>
+
+    <string name="title_pref_dns_hosts">DNS host eşlemeleri</string>
+    <string name="summary_pref_dns_hosts">alanadi:adres,…</string>
+
+    <string name="title_pref_delay_test_url">Gerçek gecikme testi URL\'si</string>
+    <string name="title_pref_real_ping_concurrency">Eşzamanlı gecikme testi sayısı</string>
+    <string name="title_pref_ip_api_url">Bağlantı bilgisi testi URL\'si</string>
+
+    <string name="title_pref_proxy_sharing_enabled">LAN bağlantılarına izin ver</string>
+    <string name="summary_pref_proxy_sharing_enabled">Yalnızca güvenilir ağlarda aç</string>
+    <string name="toast_warning_pref_proxysharing_short">LAN bağlantılarına izin veriliyor. Güvenilir bir ağda olduğunuzdan emin olun</string>
+
+    <string name="title_pref_socks_port">Yerel proxy portu</string>
+    <string name="title_pref_enable_local_proxy">Yerel proxy</string>
+    <string name="summary_pref_enable_local_proxy">Kapalıysa SOCKS proxy kullanılamaz</string>
+    <string name="summary_pref_socks_enable_udp">UDP kullanırken kimlik doğrulama tam güvenli değil</string>
+    <string name="summary_pref_socks_port">Yerel proxy portu</string>
+    <string name="title_pref_dynamic_socks_port">Dinamik yerel proxy portu</string>
+    <string name="summary_pref_dynamic_socks_port">Her inbound için rastgele port</string>
+    <string name="title_pref_socks_username">Yerel proxy kullanıcı adı</string>
+    <string name="summary_pref_socks_username">Kullanıcı adı</string>
+    <string name="title_pref_socks_password">Yerel proxy parolası</string>
+    <string name="summary_pref_socks_password">Parola</string>
+
+    <string name="title_pref_local_dns_port">Yerel DNS portu</string>
+    <string name="summary_pref_local_dns_port">Yerel DNS portu</string>
+
+    <string name="title_pref_confirm_remove">Config silme onayı</string>
+    <string name="summary_pref_confirm_remove">Silmeden önce ikinci onay iste</string>
+
+    <string name="title_pref_append_http_proxy">VPN\'e HTTP proxy ekle</string>
+    <string name="summary_pref_append_http_proxy">Tarayıcılar HTTP proxy\'yi doğrudan kullanır</string>
+
+    <string name="title_pref_double_column_display">İki sütunlu düzen</string>
+    <string name="summary_pref_double_column_display">Profil listesini iki sütunda göster</string>
+
+    <string name="title_pref_group_all_display">\"Tümü\" grup sekmesi</string>
+    <string name="summary_pref_group_all_display">Tüm abonelik gruplarını tek sekmede birleştir</string>
+
+    <string name="title_pref_feedback">Geri bildirim</string>
+    <string name="summary_pref_feedback">Myint destek üzerinden iyileştirme öner veya hata bildir</string>
+    <string name="title_privacy_policy">Gizlilik politikası</string>
+    <string name="title_qr_code">QR kodu</string>
+    <string name="title_about">Hakkında</string>
+    <string name="title_source_code">Kaynak kodu</string>
+    <string name="title_oss_license">Açık kaynak lisansları</string>
+    <string name="title_translators">Çevirmenler</string>
+
+    <string name="title_pref_promotion">Tanıtım</string>
+
+    <string name="title_pref_auto_update_subscription">Abonelikleri otomatik güncelle</string>
+    <string name="summary_pref_auto_update_subscription">Abonelikleri arka planda belirli aralıklarla otomatik günceller. Cihaza bağlı olarak her zaman çalışmayabilir</string>
+    <string name="title_pref_auto_update_interval">Otomatik güncelleme aralığı (dakika; en az 15)</string>
+
+    <string name="title_core_loglevel">Log seviyesi</string>
+    <string name="title_outbound_domain_resolve_method">Giden alan adı çözümleme</string>
+    <string name="title_mode">Mod</string>
+    <string name="title_mode_help">Yardım için dokunun</string>
+    <string name="title_language">Dil</string>
+    <string name="title_ui_settings">Arayüz</string>
+    <string name="title_pref_ui_mode_night">Arayüz modu</string>
+    <string name="title_pref_dynamic_color">Dinamik renk</string>
+    <string name="summary_pref_dynamic_color">Yalnızca Android 12+</string>
+    <string name="title_pref_use_hev_tunnel">Hev TUN kullan</string>
+    <string name="summary_pref_use_hev_tunnel">Etkinse TUN, hev-socks5-tunnel kullanır</string>
+    <string name="title_pref_hev_tunnel_loglevel">Hev TUN log seviyesi</string>
+    <string name="title_pref_hev_tunnel_rw_timeout">Hev TUN zaman aşımı</string>
+    <string name="title_mode_settings">Mod</string>
+    <string name="title_root_mode_enabled">Root modunu etkinleştir (root kullanıcıları)</string>
+    <string name="summary_root_mode_enabled">Düşük seviyeli şeffaf proxy için root erişimini kullanır. Etkinleştirildiğinde standart VPN servisi, uygulama bazlı yönlendirme ve VPN ayarları devre dışı kalır.</string>
+    <string name="toast_root_required">Bu özellik için root erişimi gerekir</string>
+    <string name="title_root_lan_sharing">VPN\'i LAN / paylaşılan cihazlarla paylaş (root kullanıcıları)</string>
+    <string name="summary_root_lan_sharing">Wi-Fi erişim noktası ve USB internet paylaşımı trafiğini VPN üzerinden yönlendir.</string>
+
+    <string name="logcat_copy">Kopyala</string>
+    <string name="logcat_clear">Temizle</string>
+    <string name="logcat_share">Günlüğü paylaş</string>
+    <string name="title_service_restart">Servisi yeniden başlat</string>
+    <string name="title_refresh_list">Listeyi yenile</string>
+    <string name="title_del_all_config">Yapılandırmaları sil</string>
+    <string name="title_del_duplicate_config">Yinelenen yapılandırmaları sil</string>
+    <string name="title_del_invalid_config">Geçersiz yapılandırmaları sil</string>
+    <string name="title_export_all">Yapılandırmaları panoya aktar</string>
+    <string name="title_sub_setting">Abonelikler</string>
+    <string name="sub_setting_remarks">Açıklama</string>
+    <string name="sub_setting_url">İsteğe bağlı URL</string>
+    <string name="sub_setting_request_headers">İstek Başlıkları (JSON biçimi)</string>
+    <string name="sub_setting_filter">Açıklama filtresi (düzenli ifade)</string>
+    <string name="sub_setting_enable">Güncellemeyi etkinleştir</string>
+    <string name="sub_auto_update">Otomatik güncellemeyi etkinleştir</string>
+    <string name="sub_allow_insecure_url">Güvensiz HTTP adresine izin ver</string>
+    <string name="sub_setting_pre_profile">Giriş proxy\'si</string>
+    <string name="sub_setting_next_profile">Çıkış proxy\'si</string>
+    <string name="sub_setting_pre_profile_tip">Yapılandırma açıklamasının mevcut ve benzersiz olduğundan emin olun</string>
+    <string name="sub_setting_entry_proxy_tip">Seçilen proxy, bu abonelikteki her profilin proxy zincirinde giriş bağlantısı olarak öne eklenir.</string>
+    <string name="sub_setting_exit_proxy_tip">Seçilen proxy, bu abonelikteki her profilin proxy zincirinde çıkış bağlantısı olarak sona eklenir.</string>
+    <string name="toast_invalid_update_interval">Geçersiz güncelleme aralığı. En az 15 dakika olmalıdır.</string>
+    <string name="title_sub_update">Aboneliği güncelle</string>
+    <string name="title_ping_all_server">TCP gecikmelerini test et (TCPing)</string>
+    <string name="title_real_ping_all_server">Gerçek gecikmeleri test et</string>
+    <string name="title_user_asset_setting">Varlık dosyaları</string>
+    <string name="title_sort_by_test_results">Test sonuçlarına göre sırala</string>
+    <string name="title_filter_config">Yapılandırmaları filtrele</string>
+    <string name="filter_config_all">Tümü</string>
+    <string name="summary_scan_qrcode">Kamerayı açıp taramak için ekrana dokunun</string>
+    <string name="title_del_duplicate_config_count">%d yinelenen yapılandırmayı sil</string>
+    <string name="title_del_config_count">%d yapılandırmayı sil</string>
+    <string name="title_import_config_count">%d yapılandırmayı içe aktar</string>
+    <string name="title_export_config_count">%d yapılandırmayı dışa aktar</string>
+    <plurals name="title_update_config_count">
+        <item quantity="one">%1$d yapılandırma güncellendi</item>
+        <item quantity="other">%1$d yapılandırma güncellendi</item>
+    </plurals>
+    <plurals name="title_update_asset_count">
+        <item quantity="one">%1$d varlık dosyası güncellendi</item>
+        <item quantity="other">%1$d varlık dosyası güncellendi</item>
+    </plurals>
+    <string name="title_update_subscription_result">%1$d yapılandırma güncellendi (%2$d başarılı, %3$d başarısız, %4$d atlandı)</string>
+    <string name="title_update_subscription_no_subscription">Abonelik yok</string>
+    <string name="toast_server_not_found_in_group">Seçili sunucu mevcut grupta bulunamadı</string>
+    <string name="title_locate_selected_config">Seçili yapılandırmayı bul</string>
+
+    <string name="tasker_start_service">Servisi Başlat</string>
+    <string name="tasker_setting_confirm">Onayla</string>
+
+    <string name="routing_settings_domain_strategy">Alan adı stratejisi</string>
+    <string name="routing_settings_title">Yönlendirme ayarları</string>
+    <string name="routing_settings_tips">Bir kural yalnızca yapılandırılan tüm eşleşme koşulları sağlandığında (VE) uygulanır. Kurallar yukarıdan aşağıya kontrol edilir ve eşleşen ilk kural uygulanır.</string>
+    <string name="routing_settings_comma_tip">Birden fazla girişi virgülle (,) ayırın.</string>
+    <string name="routing_settings_save">Kaydet</string>
+    <string name="routing_settings_delete">Temizle</string>
+    <string name="routing_settings_rule_title">Yönlendirme Kuralı Ayarları</string>
+    <string name="routing_settings_add_rule">Kural ekle</string>
+    <string name="routing_settings_import_predefined_rulesets">Ön tanımlı kural setlerini içe aktar</string>
+    <string name="routing_settings_import_rulesets_tip">Mevcut kural setleri silinecektir. Devam edilsin mi?</string>
+    <string name="routing_settings_import_rulesets_from_clipboard">Panodan kural seti içe aktar</string>
+    <string name="routing_settings_import_rulesets_from_qrcode">QR kodundan kural seti içe aktar</string>
+    <string name="routing_settings_export_rulesets_to_clipboard">Kural setini panoya aktar</string>
+    <string name="routing_settings_locked">Kilitli; ön ayarlar içe aktarılırken bu kural korunur</string>
+    <string name="routing_settings_process">process (Paket Adı — yalnızca Xray TUN, routeOnly etkin ve Android 10+ cihazlarda desteklenir)</string>
+    <string name="routing_settings_process_select">Paket adı seç</string>
+    <string name="routing_settings_outbound_tag_hint">proxy / direct / block / &lt;%1$s&gt;</string>
+
+    <string name="connection_test_pending">Bağlantıyı kontrol et</string>
+    <string name="connection_test_testing">Test ediliyor…</string>
+    <string name="connection_test_testing_count">%d yapılandırma test ediliyor…</string>
+    <string name="connection_test_available">Bağlantı başarılı: %1$s</string>
+    <string name="server_test_delay_value">%1$d ms</string>
+    <string name="server_test_delay_error">Hata</string>
+    <string name="connection_test_error">Bağlantı testi başarısız: %s</string>
+    <string name="connection_test_fail">İnternet kullanılamıyor</string>
+    <string name="connection_test_error_status_code">Hata kodu: #%d</string>
+    <string name="connection_connected">Bağlandı. Kontrol etmek için dokunun.</string>
+    <string name="connection_not_connected">Bağlı değil</string>
+    <string name="connection_running_task_left">Çalışan testler: %s</string>
+
+    <string name="import_subscription_success">Abonelik başarıyla içe aktarıldı</string>
+    <string name="import_subscription_failure">Abonelik içe aktarılamadı</string>
+    <string name="title_pref_fragment_packets">Fragment Paketleri</string>
+    <string name="title_pref_fragment_length">Fragment Uzunluğu (min-max)</string>
+    <string name="title_pref_fragment_interval">Fragment Aralığı (min-max)</string>
+    <string name="title_pref_fragment_enabled">Parçalanma (TLS Fragment)</string>
+    <string name="title_pref_fragment_maxsplit">Fragment Maks. Bölme</string>
+    <string name="title_pref_hysteria_port_hopping_interval">Port hopping aralığı</string>
+    <string name="title_observatory_settings">Gözlemevi</string>
+    <string name="title_pref_observatory_least_ping_interval">leastPing Aralığı</string>
+    <string name="title_pref_observatory_least_load_interval">leastLoad Aralığı</string>
+    <string name="title_pref_observatory_least_load_method">leastLoad HTTP yöntemi</string>
+    <string name="title_pref_observatory_least_load_sampling">leastLoad Örnekleme</string>
+    <string name="title_pref_observatory_least_load_timeout">leastLoad Zaman Aşımı</string>
+    <string name="toast_invalid_observatory_duration">Geçersiz süre. 3m veya 30s gibi bir değer girin.</string>
+    <string name="toast_invalid_observatory_sampling">Geçersiz örnekleme. Pozitif bir sayı girin.</string>
+
+    <string name="update_check_for_update">Güncellemeleri denetle</string>
+    <string name="update_already_latest_version">Zaten en güncel sürümü kullanıyorsunuz</string>
+    <string name="update_new_version_found">Yeni sürüm bulundu: %s</string>
+    <string name="update_now">Şimdi güncelle</string>
+    <string name="update_check_pre_release">Ön sürüm sürümlerini denetle</string>
+    <string name="update_checking_for_update">Güncellemeler denetleniyor…</string>
+
+    <string name="title_policy_group_type">İlke grubu türü</string>
+    <string name="title_policy_group_subscription_id">Abonelik grubundan</string>
+    <string name="title_policy_group_subscription_filter">Açıklama regex filtresi</string>
+    <string name="title_policy_group_test_outbounds">Çıkışları test et</string>
+    <string name="title_policy_group_fallback">Yedek çıkış (isteğe bağlı)</string>
+
+    <string name="server_proxy_chain_members">Proxy zinciri üyeleri</string>
+    <string name="server_proxy_chain_pick_members">Üye seçmek için buraya dokunun</string>
+    <string name="server_proxy_chain_member_unselected">Bir üye seçin</string>
+    <string name="server_proxy_chain_members_unselected">Lütfen her zincir satırı için bir üye seçin</string>
+    <string name="server_proxy_chain_members_insufficient">Yetersiz üye</string>
+    <string name="server_proxy_chain_members_invalid">Geçersiz zincir üyeleri: %1$s</string>
+
+    <string name="title_configuration_backup_restore">Yedekle ve geri yükle</string>
+    <string name="title_configuration_backup">Yapılandırmayı yedekle</string>
+    <string name="title_configuration_restore">Yapılandırmayı geri yükle</string>
+    <string name="title_profile_storage_cleanup">Profil depolamasını onar</string>
+    <string name="summary_profile_storage_cleanup">Kullanılmayan profil verilerini kaldır</string>
+    <string name="message_profile_storage_cleanup">Hiçbir grup tarafından kullanılmayan profil verileri silinsin mi? Seçili profiller ve güvenle sınıflandırılamayan veriler korunacaktır.</string>
+    <string name="toast_profile_storage_cleanup">Kaldırılan kullanılmayan profil: %1$d</string>
+    <string name="toast_profile_storage_cleanup_skipped">Profil depolaması güvenle sınıflandırılamadı. Hiçbir veri kaldırılmadı.</string>
+    <string name="title_configuration_share">Yapılandırmayı paylaş</string>
+    <string name="title_webdav_config_setting">WebDAV Ayarları</string>
+    <string name="title_webdav_config_setting_unknown">Lütfen önce WebDAV\'ı yapılandırın.</string>
+    <string name="title_webdav_url">WebDAV sunucu URL\'si</string>
+    <string name="title_webdav_user">Kullanıcı adı</string>
+    <string name="title_webdav_pass">Parola</string>
+    <string name="title_webdav_remote_path">Uzak dizin (isteğe bağlı)</string>
+
+    <string name="share_method_qrcode">QR kodu</string>
+    <string name="share_method_clipboard">Profil bağlantısını kopyala</string>
+    <string name="share_method_full_content">Tam yapılandırmayı kopyala</string>
+    <string name="action_edit">Düzenle</string>
+    <string name="action_delete">Sil</string>
+    <string name="action_close">Kapat</string>
+
+    <string name="share_subscription_qrcode">QR kodu</string>
+    <string name="share_subscription_clipboard">Panoya aktar</string>
+
+    <string-array name="mode_entries">
+        <item>VPN</item>
+        <item>Yalnızca Proxy</item>
+    </string-array>
+
+    <string-array name="browser_dialer_mode">
+        <item>Devre Dışı</item>
+        <item>OkHttp</item>
+        <item>WebView</item>
+    </string-array>
+
+    <string-array name="ui_mode_night">
+        <item>Sistemi takip et</item>
+        <item>Açık</item>
+        <item>Koyu</item>
+    </string-array>
+
+    <string name="routing_preset_china_whitelist">Çin Beyaz Listesi</string>
+    <string name="routing_preset_china_blacklist">Çin Kara Listesi</string>
+    <string name="routing_preset_global">Küresel (Global)</string>
+    <string name="routing_preset_iran_whitelist">İran Beyaz Listesi</string>
+    <string name="routing_preset_russia_whitelist">Rusya Beyaz Listesi</string>
+
+    <string-array name="vpn_bypass_lan">
+        <item>Yapılandırmayı izle</item>
+        <item>Atla</item>
+        <item>Atlama</item>
+    </string-array>
+
+    <string-array name="outbound_domain_resolve_method">
+        <item>Çözümleme</item>
+        <item>DNS Hosts\'a ekle</item>
+        <item>Alan adını değiştir</item>
+    </string-array>
+
+    <string-array name="policy_group_type">
+        <item>En Düşük Ping</item>
+        <item>En Düşük Yük</item>
+        <item>Rastgele</item>
+        <item>Sıralı (Round Robin)</item>
+    </string-array>
+
+    <string name="backup_location_local">Yerel</string>
+
+    <string name="acc_refresh">Günlüğü yenile</string>
+    <string name="toast_permission_denied_for">%1$s izni reddedildi</string>
+    <string name="acc_add_subscription">Abonelik ekle</string>
+    <string name="toast_malformed_json_detail">Geçersiz yapılandırma: %1$s</string>
+    <string name="acc_add_asset">Varlık kaynağı ekle</string>
+    <string name="acc_download_file">Varlık dosyalarını indir</string>
+    <string name="acc_qr_code">QR kodu</string>
+    <string name="acc_copy_log">Günlüğü kopyala</string>
+    <string name="acc_clear_log">Günlüğü temizle</string>
+    <string name="acc_add_rule">Yönlendirme kuralı ekle</string>
+    <string name="acc_start">Servisi başlat</string>
+    <string name="acc_stop">Servisi durdur</string>
+    <string name="acc_back">Geri</string>
+    <string name="acc_search">Ara</string>
+    <string name="acc_add">Yapılandırma ekle</string>
+    <string name="acc_more">Diğer seçenekler</string>
+    <string name="acc_selected_server">Seçili</string>
+    <string name="acc_share_subscription">Abonelik bağlantısını paylaş</string>
+    <string name="acc_share_log">Günlüğü paylaş</string>
+    <string name="acc_remove">Proxy zinciri üyesini kaldır</string>
+    <string name="acc_add_member">Proxy zinciri üyesi ekle</string>
+    <string name="acc_start_scanner">QR tarayıcıyı başlat</string>
+    <string name="acc_stop_scanner">QR tarayıcıyı durdur</string>
+    <string name="acc_turn_torch_on">Flaşı aç</string>
+    <string name="acc_turn_torch_off">Flaşı kapat</string>
+    <string name="acc_select_image">Taranacak görseli seç</string>
+    <string name="acc_locked">Bu kural ön ayarlar içe aktarılırken korunur</string>
+    <string name="acc_open_menu">Gezinme menüsünü aç</string>
+    <string name="acc_edit">Düzenle</string>
+    <string name="acc_delete">Sil</string>
+    <string name="acc_save">Kaydet</string>
+    <string name="acc_update_subscriptions">Abonelikleri güncelle</string>
+    <string name="acc_per_app_proxy_information">Uygulama bazlı proxy bilgisi</string>
+    <string name="permission_camera">Kamera</string>
+    <string name="permission_notification">Bildirim</string>
+    <string name="permission_local_network">Yerel ağ</string>
+    <string name="subscription_update_updating">Abonelik güncelleniyor: %1$s</string>
+    <string name="subscription_update_progress">Test ediliyor %2$s: %1$s</string>
+    <string name="tasker_blurb_start">Başlat: %1$s</string>
+    <string name="tasker_blurb_stop">Durdur: %1$s</string>
+    <string name="connection_test_empty_message">ayrıntı yok</string>
+    <string name="value_unknown">bilinmiyor</string>
+    <string name="sub_info_open_support">Destek bağlantısını aç</string>
+    <string name="sub_info_open_page">Abonelik sayfasını aç</string>
+    <string name="sub_info_unlimited">Sınırsız</string>
+
+    <string name="action_exit">Çıkış</string>
+    <string name="action_back">Geri</string>
+    <string name="action_more">Daha fazla</string>
+    <string name="action_clear">Temizle</string>
+    <string name="connection_connected_tv">Bağlandı</string>
+
+    <string name="login_subtitle">Sunucularınızı ve ayarlarınızı bulutta güvenle saklamak için Google hesabınızla giriş yapın.</string>
+    <string name="login_with_google">Google ile Giriş Yap</string>
+    <string name="login_syncing">Hesap eşitleniyor…</string>
+    <string name="login_error_no_account">Google hesabı seçilmedi veya cihazda Google hesabı bulunamadı.</string>
+    <string name="login_restore_success">Buluttan %1$d sunucu geri yüklendi</string>
+    <string name="drawer_account_signed_in">Bağlı Google Hesabı</string>
+    <string name="drawer_sign_out">Oturumu Kapat</string>
+
+    <string name="title_local_proxy_section">Yerel Proxy ve SOCKS5 Ayarları</string>
+    <string name="title_pref_allow_lan">Yerel Ağdan Bağlantılara İzin Ver</string>
+    <string name="summary_pref_allow_lan">SOCKS5 ve HTTP girişlerini tüm ağ arayüzlerinde (0.0.0.0) dinler; kapalıyken yalnızca bu cihazdan (127.0.0.1) erişilebilir</string>
+    <string name="local_proxy_address_header">Aktif Dinleme Adresi</string>
+    <string name="local_proxy_ip_unavailable">Yerel ağ IP adresi bulunamadı</string>
+    <string name="local_proxy_loopback_note">Yalnızca yerel cihaz (127.0.0.1)</string>
+    <string name="local_proxy_socks5_label">SOCKS5 Portu</string>
+    <string name="local_proxy_http_label">HTTP Portu</string>
+    <string name="local_proxy_copy_action">Kopyala</string>
+    <string name="local_proxy_copied_toast">%1$s panoya kopyalandı</string>
+    <string name="acc_refresh_lan_ip">Yerel ağ IP adresini yenile</string>
+    <string name="title_local_proxy_socks_udp">SOCKS5 UDP Desteği</string>
+    <string name="summary_local_proxy_socks_udp">DNS, QUIC ve gerçek zamanlı UDP trafiğinin SOCKS5 üzerinden kesintisiz iletilmesini sağlar</string>
+    <string name="title_pref_socks_wakelock">Kesintisiz Arka Plan Koruması</string>
+    <string name="summary_pref_socks_wakelock">Ekran kapalıyken Doze modunun gelen SOCKS5 proxy isteklerini kesmesini önlemek için CPU ve Wi-Fi kilidi tutar</string>
+
+    <string name="title_mtu_selection">MTU Seçimi</string>
+    <string name="summary_mtu_selection">VPN tünel paket boyutunu ağa göre optimize edin</string>
+    <string name="mtu_current_label">GEÇERLİ MTU</string>
+    <string name="mtu_mux_off">MUX: KAPALI</string>
+    <string name="mtu_mux_on">MUX: AÇIK</string>
+    <string name="mtu_presets_header">MTU ÖNAYARI</string>
+    <string name="mtu_preset_auto">Otomatik</string>
+    <string name="mtu_preset_auto_sub">Ağa göre seçilir</string>
+    <string name="mtu_preset_compatible">Uyumlu</string>
+    <string name="mtu_preset_standard">Standart</string>
+    <string name="mtu_preset_high">Yüksek</string>
+    <string name="mtu_preset_custom">Özel</string>
+    <string name="mtu_summary_format">%1$s (%2$d)</string>
+    <string name="mtu_custom_dialog_title">Özel MTU Değeri</string>
+    <string name="mtu_custom_dialog_hint">576 ile 9000 arasında bir sayı girin</string>
+    <string name="mtu_custom_dialog_error">Geçerli bir MTU değeri girin (576–9000)</string>
+    <string name="action_save">Kaydet</string>
+
+    <string name="title_battery_optimization">Pil Optimizasyonunu Kapat</string>
+    <string name="summary_battery_optimization_exempt">Arka plan koruması etkin; sistem VPN servisini uyutmaz</string>
+    <string name="summary_battery_optimization_needed">Ekran kapalıyken bağlantının kopmaması için pil kısıtlamasını kapatın</string>
+    <string name="battery_status_exempt">Kısıtlama Yok</string>
+    <string name="battery_status_restricted">Kısıtlı</string>
+
+    <string name="title_total_spent">Harcanan</string>
+    <string name="server_quota_spent">Harcanan: %1$s</string>
+    <string name="title_servers_header">Sunucular</string>
+
+    <string name="speed_test_title">Hız testi</string>
+    <string name="speed_test_go">GO</string>
+    <string name="speed_test_stop">DUR</string>
+    <string name="speed_test_ready">Hazır</string>
+    <string name="speed_test_pinging">Ping ölçülüyor...</string>
+    <string name="speed_test_downloading">İndirme ölçülüyor...</string>
+    <string name="speed_test_uploading">Yükleme ölçülüyor...</string>
+    <string name="speed_test_completed">Tamamlandı</string>
+    <string name="speed_test_error">Bağlantı hatası</string>
+    <string name="speed_test_download">İndirme</string>
+    <string name="speed_test_upload">Yükleme</string>
+    <string name="speed_test_ping">Ping</string>
+    <string name="speed_test_unit_mbps">Mbps</string>
+    <string name="speed_test_unit_ms">ms</string>
+
+    <string name="title_connection_optimization">Bağlantı ve Hız Optimizasyonu</string>
+    <string name="title_support_section">Destek</string>
+    <string name="title_pref_tcp_fast_open">TCP Hızlı Açılış (TCP Fast Open)</string>
+    <string name="summary_pref_tcp_fast_open">TCP el sıkışmasını hızlandırarak bağlantı açılış gecikmesini düşürür</string>
+    <string name="summary_pref_fragment_enabled">TLS el sıkışma paketlerini bölerek bağlantı kararlılığını ve hızı artırır</string>
+    <string name="summary_mode_help_whatsapp">WhatsApp üzerinden doğrudan destek alın</string>
+
+    <string name="notification_channel_messages">Mesajlar ve Duyurular</string>
+    <string name="title_messages">Mesajlar</string>
+    <string name="messages_title">Mesajlar</string>
+    <string name="title_admin_panel">Yönetici Paneli</string>
+    <string name="acc_messages">Mesajlar</string>
+    <string name="action_move_up">Yukarı Taşı</string>
+    <string name="action_move_down">Aşağı Taşı</string>
+    <string name="action_request_renewal">Yenileme İste</string>
+    <string name="error_server_expired">Bu sunucunun kullanım süresi doldu. Bağlanmak için yenileme isteyin.</string>
+    <string name="error_admin_unauthorized">Yönetici yetkisi doğrulanamadı.</string>
+    <string name="toast_renewal_request_sent">Yenileme talebiniz yönetime iletildi</string>
+    <string name="messages_refresh">Yenile</string>
+    <string name="messages_empty">Henüz mesaj veya duyuru yok</string>
+    <string name="messages_composer_header">Geri Bildirim / Talep Gönder</string>
+    <string name="messages_category_feedback">Geri Bildirim</string>
+    <string name="messages_category_request">Yenileme Talebi</string>
+    <string name="messages_composer_hint">Yönetime mesaj veya talep yazın...</string>
+    <string name="messages_send">Gönder</string>
+    <string name="messages_sent_success">Mesajınız uygulama içi olarak iletildi</string>
+
+    <string name="admin_tab_requests">Talepler</string>
+    <string name="admin_tab_servers">Sunucular</string>
+    <string name="admin_tab_assign">Sunucu Ata</string>
+    <string name="admin_tab_announce">Duyuru</string>
+    <string name="admin_section_renewals">Yenileme Talepleri</string>
+    <string name="admin_section_user_messages">Kullanıcı Mesajları</string>
+    <string name="admin_empty_renewals">Henüz yenileme talebi yok</string>
+    <string name="admin_empty_messages">Kullanıcı mesajı bulunmuyor</string>
+    <string name="admin_empty_servers">Kayıtlı yönetilen sunucu yok</string>
+    <string name="admin_status_pending">Bekliyor</string>
+    <string name="admin_status_approved">Onaylandı</string>
+    <string name="admin_status_replied">Yanıtlandı</string>
+    <string name="admin_action_reply">Yanıtla</string>
+    <string name="admin_action_rename">Adını Değiştir</string>
+    <string name="admin_action_extend">Süre Uzat</string>
+    <string name="admin_action_save">Kaydet</string>
+    <string name="admin_server_expires_at">Son Geçerlilik: %1$s</string>
+    <string name="admin_assign_title">Kullanıcıya Sunucu Ata</string>
+    <string name="admin_label_target_email">Hedef Kullanıcı E-postası</string>
+    <string name="admin_label_target_email_optional">Hedef E-posta (Opsiyonel)</string>
+    <string name="admin_label_server_link">Sunucu Linki (vless://, vmess:// vb.)</string>
+    <string name="admin_fragment_preview">Otomatik # Adı: %1$s</string>
+    <string name="admin_label_custom_name_optional">Özel Sunucu Adı (Opsiyonel)</string>
+    <string name="admin_placeholder_custom_name">Boş bırakılırsa # etiketi kullanılır</string>
+    <string name="admin_pick_datetime">Tarih/Saat Seç</string>
+    <string name="admin_assign_submit">Sunucuyu Ata</string>
+    <string name="admin_announce_title">Duyuru veya Bakım Yayınla</string>
+    <string name="admin_label_announcement_title">Başlık</string>
+    <string name="admin_label_announcement_body">Mesaj</string>
+    <string name="admin_label_is_maintenance">Bakım Bildirimi</string>
+    <string name="admin_announce_submit">Duyuru Yayınla</string>
+    <string name="admin_recent_announcements">Son Duyurular</string>
+    <string name="admin_reply_dialog_title">Yanıtla: %1$s</string>
+    <string name="admin_label_reply_title">Konu</string>
+    <string name="admin_label_reply_body">Yanıt Metni</string>
+    <string name="admin_rename_dialog_title">Sunucu Adını Değiştir</string>
+    <string name="admin_label_server_name">Yeni Sunucu Adı</string>
+    <string name="admin_delete_server_title">Sunucuyu Kaldır</string>
+    <string name="admin_delete_server_confirm">%1$s (%2$s) sunucusu kalıcı olarak kaldırılsın mı?</string>
+    <string name="admin_reply_sent">Yanıt gönderildi</string>
+    <string name="admin_server_renamed">Sunucu adı güncellendi</string>
+    <string name="admin_server_extended">Sunucu süresi uzatıldı</string>
+    <string name="admin_server_deleted">Sunucu kaldırıldı</string>
+    <string name="admin_server_assigned">Sunucu atandı ve mesaj iletildi</string>
+    <string name="admin_announcement_published">Duyuru yayınlandı</string>
+
+    <string name="admin_tab_members">Üyeler</string>
+    <string name="admin_members_total_title">Toplam Üye Sayısı</string>
+    <string name="admin_members_empty">Henüz kayıtlı üye bulunmuyor</string>
+    <string name="admin_member_used_bytes">Harcanan İnternet: %1$s</string>
+    <string name="admin_member_active_server">Aktif Sunucu: %1$s</string>
+    <string name="admin_member_no_server">Tanımlı sunucu yok</string>
+    <string name="admin_member_last_seen">Son Görülme: %1$s</string>
+    <string name="admin_action_bind">Bindir</string>
+    <string name="admin_action_undo">Geri Al</string>
+    <string name="admin_action_reset_expired">Süresi Dolanları Sıfırla</string>
+    <string name="admin_action_reset_expired_count">Süresi Dolanları Sıfırla (%1$d)</string>
+    <string name="admin_reset_expired_title">Süresi Dolanları Sıfırla</string>
+    <string name="admin_reset_expired_confirm">Süresi dolmuş %1$d adet sunucu Supabase ve kullanıcı cihazlarından kalıcı olarak silinsin mi?</string>
+    <string name="admin_reset_expired_done">%1$d adet süresi dolan sunucu sıfırlandı</string>
+    <string name="admin_reset_expired_none">Süresi dolan sunucu bulunmuyor</string>
+    <string name="admin_bind_dialog_title">Sunucuyu Güncelle (Bindir)</string>
+    <string name="admin_bind_dialog_subtitle">%1$s (%2$s) için yeni bağlantı linki ve geçerlilik tarihi girin.</string>
+    <string name="admin_bind_submit">Bindir ve Güncelle</string>
+    <string name="admin_server_bound">Sunucu güncellendi ve kullanıcıya bildirildi</string>
+    <string name="admin_badge_updated">Güncellendi</string>
+    <string name="server_badge_updated">Sunucun güncellendi</string>
+    <string name="admin_section_sent_and_alerts">Süre Dolumu &amp; Gönderilenler</string>
+    <string name="admin_empty_sent_and_alerts">Gönderilmiş yanıt veya sistem bildirimi yok</string>
+    <string name="admin_badge_expiry_alert">Süre Dolumu</string>
+    <string name="admin_undo_done">Kayıt geri alındı ve kaldırıldı</string>
+    <string name="admin_delete_done">Kayıt silindi</string>
+    <string name="admin_member_status_registered">Kayıtlı</string>
+    <string name="admin_member_status_unregistered">Kayıtlı Değil</string>
+    <string name="admin_member_assigned_servers">Tanımlı Dosya / Sunucular</string>
+    <string name="admin_member_last_active">Son Aktif: %1$s</string>
+    <string name="admin_member_never_connected">Son Aktif: Henüz bağlanmadı</string>
+    <string name="admin_members_error_title">Üye Listesi Uyarısı</string>
+
+    <string name="tab_public_servers">Herkese Açık Sunucular</string>
+    <string name="group_default_personal">Bana Özel</string>
+    <string name="public_servers_empty">Henüz herkese açık sunucu eklenmedi</string>
+    <string name="public_server_expires_date">Bitiş: %1$s</string>
+    <string name="public_server_badge">Herkese Açık</string>
+    <string name="public_server_readonly_toast">Herkese açık sunucular yalnızca yönetici tarafından düzenlenebilir</string>
+    <string name="error_public_server_expired">Bu herkese açık sunucunun kullanım süresi doldu.</string>
+    <string name="public_server_connect">Bağlan</string>
+    <string name="public_server_connected">Bağlı</string>
+
+    <string name="admin_assign_recipient_mode">Alıcı Türü</string>
+    <string name="admin_assign_mode_member">Belirli Üye (E-posta)</string>
+    <string name="admin_assign_mode_public">Herkese Açık (Tüm Kullanıcılar)</string>
+    <string name="admin_assign_public_note">Eklenen tüm sunucular Herkese Açık Sunucular sekmesinde tüm kullanıcılara görünür.</string>
+    <string name="admin_assign_server_card_title">%1$d. Sunucu</string>
+    <string name="admin_assign_link_label">Sunucu Bağlantısı (VLESS, VMess, Trojan, SS)</string>
+    <string name="admin_assign_link_placeholder">vless://...#sunucu_adi</string>
+    <string name="admin_assign_name_label">Sunucu Adı</string>
+    <string name="admin_assign_name_placeholder">Sunucu adı (# etiketinden otomatik gelir)</string>
+    <string name="admin_assign_add_server_btn">Sunucu Ekle</string>
+    <string name="admin_assign_batch_submit">Toplu Gönder</string>
+    <string name="admin_assign_batch_success_member">%1$d adet sunucu üyeye atandı ve bildirim gönderildi</string>
+    <string name="admin_assign_batch_success_public">%1$d adet herkese açık sunucu yayınlandı</string>
+    <string name="admin_assign_remove_card">Sunucu kutusunu kaldır</string>
+    <string name="admin_badge_public">Herkese Açık</string>
+    <string name="admin_delete_public_confirm">%1$s (Herkese Açık) sunucusu tüm cihazlardan kalıcı olarak kaldırılsın mı?</string>
+
+    <string name="title_pref_hide_vpn_icon">VPN Simgesi Gizle</string>
+    <string name="summary_pref_hide_vpn_icon">VPN ve anahtar simgesini gizlemeye yarar (yalnızca desteklenen cihazlar)</string>
+    <string name="notification_channel_service_hidden">Minimal VPN Durumu</string>
+
+    <string name="speed_test_error_timeout">Bağlantı zaman aşımına uğradı veya internet erişimi yok</string>
+
+    <string name="cloud_backup_restored_toast">Bulut yedeği geri yüklendi</string>
+    <string name="sync_servers_error_toast">Sunucular güncellenemedi: %1$s</string>
+    <string name="title_cloud_backup_section">Bulut Yedeği</string>
+    <string name="title_cloud_sync_now">Bulut Yedeğini Şimdi Eşitle</string>
+    <string name="summary_cloud_sync_last">Son eşitleme: %1$s</string>
+    <string name="summary_cloud_sync_never">Son eşitleme: Henüz eşitlenmedi</string>
+    <string name="cloud_sync_sign_in_required">Bulut yedeği için Google hesabınızla giriş yapın</string>
+    <string name="cloud_sync_success_toast">Bulut yedeği eşitlendi</string>
+    <string name="cloud_sync_failed_toast">Bulut yedeği eşitlenemedi</string>
+    <string name="admin_member_rx_tx_usage">İndirme: %1$s • Yükleme: %2$s</string>
+    <string name="developer_credit_label">Geliştirici: Rıdvan Bişi</string>
+    <string name="app_version_footer_format">Sürüm %1$s</string>
+
+    <string name="title_app_icon_section">Uygulama Simgesi</string>
+    <string name="summary_app_icon_section">Ana ekran uygulama simgesini seçin</string>
+    <string name="app_icon_changed_toast">Uygulama simgesi %1$s olarak değiştirildi</string>
+    <string name="title_ui_theme_section">Tema / Arayüz Seçimi</string>
+    <string name="summary_ui_theme_section">Ana ekran görünümünü ve uygulama renklerini seçin</string>
+    <string name="theme_default_black_title">Klasik Siyah (Varsayılan)</string>
+    <string name="theme_default_black_subtitle">Standart AMOLED siyah arayüz</string>
+    <string name="selected_badge">Seçili</string>
+
+    <string name="quota_unlimited_title">Sınırsız</string>
+    <string name="quota_unlimited_subtitle">Kota derdi yok, dilediğin kadar kullan</string>
+    <string name="quota_spent_label">Harcanan</string>
+    <string name="quota_remaining_detail">kaldı · %1$s harcandı</string>
+    <string name="quota_exhausted_badge">Kota Doldu</string>
+    <string name="quota_plan_badge">%1$s Kota</string>
+    <string name="error_quota_exceeded">İnternet kotanız doldu. VPN durduruldu; kotanız artırılana kadar bağlanamazsınız.</string>
+
+    <string name="admin_action_assign_quota">Kota Ata</string>
+    <string name="admin_quota_badge_unlimited">Sınırsız</string>
+    <string name="admin_quota_badge_gb">%1$s Kota</string>
+    <string name="admin_quota_dialog_title">Kullanıcı Kotası Ata</string>
+    <string name="admin_quota_dialog_subtitle">%1$s için aylık veya toplam veri kotası seçin.</string>
+    <string name="admin_quota_custom_label">Özel Kota (GB)</string>
+    <string name="admin_quota_custom_placeholder">Örn: 50 veya 15.5</string>
+    <string name="admin_quota_invalid_input">Geçerli bir GB değeri girin</string>
+    <string name="admin_quota_saved">Kullanıcı kotası güncellendi</string>
+
+    <string name="title_internet_blocker">İnterneti Kes</string>
+    <string name="drawer_internet_blocker_subtitle">Seçtiğin uygulamaların erişimini kapat</string>
+    <string name="blocker_search_hint">Uygulama veya paket ara</string>
+    <string name="blocker_select_all">Tümünü seç</string>
+    <string name="blocker_status_blocked">Erişim kapatılacak</string>
+    <string name="blocker_status_open">İnternet açık</string>
+    <string name="blocker_cta_start">İnterneti Kes · %1$d uygulama</string>
+    <string name="blocker_cta_stop">İnterneti Aç (Korumayı Durdur)</string>
+    <string name="blocker_cta_update">Güncelle · %1$d uygulama</string>
+    <string name="blocker_empty_apps">Yüklü uygulama bulunamadı</string>
+    <string name="blocker_no_apps_selected">Lütfen en az bir uygulama seçin</string>
+    <string name="blocker_notification_title">İnterneti Kes Aktif</string>
+    <string name="blocker_notification_text">%1$d uygulamanın internet erişimi kesildi</string>
+    <string name="blocker_stop_action">Durdur</string>
+
+    <string name="conflict_vpn_vs_blocker_title">İnterneti Kes Aktif</string>
+    <string name="conflict_vpn_vs_blocker_message">VPN bağlantısını başlatmak için aktif olan İnterneti Kes koruması durdurulacak. Devam edilsin mi?</string>
+    <string name="conflict_blocker_vs_vpn_title">Myint VPN Aktif</string>
+    <string name="conflict_blocker_vs_vpn_message">İnterneti Kes özelliğini başlatmak için aktif olan Myint VPN bağlantısı durdurulacak. Devam edilsin mi?</string>
+    <string name="action_continue">Devam Et</string>
+</resources>
