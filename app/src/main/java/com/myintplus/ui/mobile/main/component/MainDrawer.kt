@@ -135,12 +135,35 @@ fun MainDrawerContent(
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 12.dp)
                     ) {
-                        Text(
-                            text = stringResource(R.string.drawer_account_signed_in),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = stringResource(R.string.drawer_account_signed_in),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (showAdminItem) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(IosIndigo.copy(alpha = 0.22f))
+                                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                                        .testTag("drawer_admin_badge")
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.drawer_admin_account_badge),
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = IosIndigo,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
                         Spacer(modifier = Modifier.height(4.dp))
                         if (maskedDisplayName.isNotBlank()) {
                             Text(
@@ -152,13 +175,15 @@ fun MainDrawerContent(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Text(
-                            text = maskedEmail,
-                            fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        if (!showAdminItem || maskedEmail != AdminPrivacy.MASKED_ADMIN_ACCOUNT) {
+                            Text(
+                                text = maskedEmail,
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                     IosCardDivider()
                     Row(

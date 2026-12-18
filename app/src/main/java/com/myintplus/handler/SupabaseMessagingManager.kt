@@ -245,8 +245,9 @@ object SupabaseMessagingManager {
             }.use { response ->
                 val body = response.body?.string().orEmpty()
                 if (!response.isSuccessful) {
-                    LogUtil.w(AppConfig.TAG, "check_is_admin RPC HTTP ${response.code}")
-                    return@use MmkvManager.isAdminVerifiedForEmail(cleanEmail)
+                    val cached = MmkvManager.isAdminVerifiedForEmail(cleanEmail)
+                    LogUtil.w(AppConfig.TAG, "check_is_admin RPC HTTP ${response.code}; önbellek korunuyor ($cached)")
+                    return@use cached
                 }
                 val rpcResult = parseAdminRpcResponse(body)
                 val verified = AdminPrivacy.isVerifiedAdmin(cleanEmail, rpcResult)
@@ -254,8 +255,9 @@ object SupabaseMessagingManager {
                 verified
             }
         } catch (e: Exception) {
-            LogUtil.w(AppConfig.TAG, "check_is_admin RPC failed", e)
-            MmkvManager.isAdminVerifiedForEmail(cleanEmail)
+            val cached = MmkvManager.isAdminVerifiedForEmail(cleanEmail)
+            LogUtil.w(AppConfig.TAG, "check_is_admin RPC zaman aşımı/ağ hatası; önbellek korunuyor ($cached)", e)
+            cached
         }
     }
 
@@ -1415,7 +1417,7 @@ object SupabaseMessagingManager {
                 dl + ul,
                 0L,
             )
-            val quotaBytes = o.nullablePositiveLong("quota_bytes")
+            val quotaBytes = o.nullableQuotaBytes("quota_bytes")
 
             AppUserItem(
                 id = o.str("user_id").ifBlank { o.str("id") }.ifBlank { email },
@@ -1606,8 +1608,16 @@ object SupabaseMessagingManager {
         if (cleanTarget.isEmpty() || cleanTarget.equals(AppConfig.PUBLIC_SERVER_TARGET_EMAIL, ignoreCase = true)) {
             return@withContext MessagingOpResult.Error("Geçerli bir üye e-postası girin")
         }
-        if (quotaGb != null && (quotaGb.isNaN() || quotaGb.isInfinite() || quotaGb < 0.0)) {
+        val isDefaultNull = quotaGb == null || quotaGb == 0.0
+        val isUnlimited = quotaGb == -1.0
+        if (quotaGb != null && (quotaGb.isNaN() || quotaGb.isInfinite() || (quotaGb < 0.0 && !isUnlimited) || quotaGb > 1_000_000.0)) {
             return@withContext MessagingOpResult.Error("Geçerli bir kota değeri girin")
+        }
+
+        val computedBytes: Long? = when {
+            isDefaultNull -> null
+            isUnlimited -> MmkvManager.QUOTA_UNLIMITED_VALUE
+            else -> kotlin.math.round(quotaGb!! * 1073741824.0).toLong().takeIf { it > 0L }
         }
 
         ensureValidSession()
@@ -1616,20 +1626,15 @@ object SupabaseMessagingManager {
         val rpcPayload = JsonObject().apply {
             addProperty("p_admin_email", adminEmail)
             addProperty("p_target_email", cleanTarget)
-            if (quotaGb == null || quotaGb <= 0.0) {
-                add("p_quota_gb", JsonNull.INSTANCE)
-            } else {
-                addProperty("p_quota_gb", quotaGb)
+            when {
+                isDefaultNull -> add("p_quota_gb", JsonNull.INSTANCE)
+                isUnlimited -> addProperty("p_quota_gb", -1)
+                else -> addProperty("p_quota_gb", quotaGb)
             }
         }
         val rpcErr = postRpcScalarOrError(rpcUrl, rpcPayload)
         if (rpcErr == null) {
             if (cleanTarget == AdminPrivacy.normalizeEmail(MmkvManager.getSignedInEmail())) {
-                val computedBytes = if (quotaGb == null || quotaGb <= 0.0) {
-                    null
-                } else {
-                    kotlin.math.round(quotaGb * 1024.0 * 1024.0 * 1024.0).toLong().takeIf { it > 0L }
-                }
                 MmkvManager.setUserQuotaBytes(computedBytes)
             }
             return@withContext MessagingOpResult.Success
@@ -1642,19 +1647,14 @@ object SupabaseMessagingManager {
             return@withContext MessagingOpResult.Error(rpcErr)
         }
 
-        val quotaBytes = if (quotaGb == null || quotaGb <= 0.0) {
-            null
-        } else {
-            kotlin.math.round(quotaGb * 1024.0 * 1024.0 * 1024.0).toLong().takeIf { it > 0L }
-        }
         val base = "${CloudSyncConfig.SUPABASE_URL}/rest/v1/${CloudSyncConfig.TABLE_APP_USERS}"
         val existingArray = getJsonArray(
             "$base?email=ilike.${encodeQueryValue(cleanTarget)}&select=email&limit=1"
         )
         val existingEmail = existingArray?.takeIf { it.size() > 0 }?.get(0)?.asJsonObject?.strOrNull("email")
         val payload = JsonObject().apply {
-            if (quotaBytes != null) {
-                addProperty("quota_bytes", quotaBytes)
+            if (computedBytes != null) {
+                addProperty("quota_bytes", computedBytes)
             } else {
                 add("quota_bytes", JsonNull.INSTANCE)
             }
@@ -1670,7 +1670,7 @@ object SupabaseMessagingManager {
         if (opResult is MessagingOpResult.Success &&
             cleanTarget == AdminPrivacy.normalizeEmail(MmkvManager.getSignedInEmail())
         ) {
-            MmkvManager.setUserQuotaBytes(quotaBytes)
+            MmkvManager.setUserQuotaBytes(computedBytes)
         }
         opResult
     }
@@ -2829,7 +2829,7 @@ object SupabaseMessagingManager {
                 usedBytes = totalUsed,
                 bytesDownloaded = dl,
                 bytesUploaded = ul,
-                quotaBytes = o.nullablePositiveLong("quota_bytes"),
+                quotaBytes = o.nullableQuotaBytes("quota_bytes"),
                 activeServerName = o.str("active_server_name"),
                 lastSeenAt = lastSeenAt,
                 lastSeenAtMillis = MessagingFormatter.parseTimestampMillis(lastSeenAt),
@@ -2850,7 +2850,7 @@ object SupabaseMessagingManager {
         )
         return UserQuotaStatus(
             email = email,
-            quotaBytes = o.nullablePositiveLong("quota_bytes"),
+            quotaBytes = o.nullableQuotaBytes("quota_bytes"),
             totalUsedBytes = totalUsed,
             bytesDownloaded = dl,
             bytesUploaded = ul,
@@ -2879,6 +2879,19 @@ object SupabaseMessagingManager {
     private fun JsonObject.longVal(key: String, default: Long): Long =
         get(key)?.takeIf { !it.isJsonNull }?.runCatching { asLong }?.getOrNull() ?: default
 
-    private fun JsonObject.nullablePositiveLong(key: String): Long? =
-        get(key)?.takeIf { !it.isJsonNull }?.runCatching { asLong }?.getOrNull()?.takeIf { it > 0L }
+    /**
+     * Strictly separates NULL/0/missing -> null (default view),
+     * -1 -> -1L (explicitly unlimited), and >0 -> byte quota.
+     */
+    private fun JsonObject.nullableQuotaBytes(key: String): Long? {
+        if (!has(key)) return null
+        val elem = get(key) ?: return null
+        if (elem.isJsonNull) return null
+        val parsed = elem.runCatching { asLong }.getOrNull() ?: return null
+        return when {
+            parsed == MmkvManager.QUOTA_UNLIMITED_VALUE -> MmkvManager.QUOTA_UNLIMITED_VALUE
+            parsed > 0L -> parsed
+            else -> null
+        }
+    }
 }

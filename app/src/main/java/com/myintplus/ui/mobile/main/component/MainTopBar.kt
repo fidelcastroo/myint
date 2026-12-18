@@ -270,7 +270,7 @@ private fun TotalUsageSummaryCard(
     @Suppress("UNUSED_PARAMETER") isRunning: Boolean
 ) {
     val themeStyle = LocalMyintThemeStyle.current
-    if (quotaBytes == null || quotaBytes <= 0L) {
+    if (quotaBytes == -1L) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -343,6 +343,41 @@ private fun TotalUsageSummaryCard(
                     maxLines = 1
                 )
             }
+        }
+    } else if (quotaBytes == null || quotaBytes <= 0L) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(themeStyle.cardBackground)
+                .border(
+                    1.dp,
+                    if (themeStyle.isThemed) themeStyle.cardBorder else Color(0xFF232329),
+                    RoundedCornerShape(14.dp)
+                )
+                .padding(horizontal = 14.dp, vertical = 12.dp)
+                .testTag("quota_summary_card"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = stringResource(R.string.quota_default_usage_title),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = stringResource(
+                    R.string.server_quota_spent,
+                    totalUsedBytes.toQuotaUsageString()
+                ),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1
+            )
         }
     } else {
         val remainingBytes = (quotaBytes - totalUsedBytes).coerceAtLeast(0L)

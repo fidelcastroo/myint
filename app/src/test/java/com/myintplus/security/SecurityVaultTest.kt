@@ -23,14 +23,22 @@ class SecurityVaultTest {
 
     @Test
     fun evaluateIntegrityInternalEnforcesSigningAndAntiDebugRules() {
-        val expectedDebugCert = "3c7a1b672675dfe56bfa671afe408efc2fb4e6ab1637c8dbfd57972fce40c1dc"
+        val legacyDebugCert = "3c7a1b672675dfe56bfa671afe408efc2fb4e6ab1637c8dbfd57972fce40c1dc"
+        val activeDebugCert = "62ac7dcff97ef9dc94ace3dd5c004185c75015d3a78c907db261ad9bd4d78958"
         val randomCert = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
-        // Debug build with matching debug cert passes
+        // Debug build with either known debug cert passes
         assertTrue(
             SecurityVault.evaluateIntegrityInternal(
-                certHashes = listOf(expectedDebugCert),
-                expectedDebugCert = expectedDebugCert,
+                certHashes = listOf(legacyDebugCert),
+                isDebuggableFlag = true,
+                debuggerAttached = false,
+                isDebugBuild = true,
+            )
+        )
+        assertTrue(
+            SecurityVault.evaluateIntegrityInternal(
+                certHashes = listOf(activeDebugCert),
                 isDebuggableFlag = true,
                 debuggerAttached = false,
                 isDebugBuild = true,
@@ -41,10 +49,27 @@ class SecurityVaultTest {
         assertFalse(
             SecurityVault.evaluateIntegrityInternal(
                 certHashes = listOf(randomCert),
-                expectedDebugCert = expectedDebugCert,
                 isDebuggableFlag = true,
                 debuggerAttached = false,
                 isDebugBuild = true,
+            )
+        )
+
+        // Release build rejects debug certs even without FLAG_DEBUGGABLE
+        assertFalse(
+            SecurityVault.evaluateIntegrityInternal(
+                certHashes = listOf(legacyDebugCert),
+                isDebuggableFlag = false,
+                debuggerAttached = false,
+                isDebugBuild = false,
+            )
+        )
+        assertFalse(
+            SecurityVault.evaluateIntegrityInternal(
+                certHashes = listOf(activeDebugCert),
+                isDebuggableFlag = false,
+                debuggerAttached = false,
+                isDebugBuild = false,
             )
         )
 
@@ -52,7 +77,6 @@ class SecurityVaultTest {
         assertFalse(
             SecurityVault.evaluateIntegrityInternal(
                 certHashes = listOf(randomCert),
-                expectedDebugCert = expectedDebugCert,
                 isDebuggableFlag = true,
                 debuggerAttached = false,
                 isDebugBuild = false,
@@ -61,18 +85,16 @@ class SecurityVaultTest {
         assertFalse(
             SecurityVault.evaluateIntegrityInternal(
                 certHashes = listOf(randomCert),
-                expectedDebugCert = expectedDebugCert,
                 isDebuggableFlag = false,
                 debuggerAttached = true,
                 isDebugBuild = false,
             )
         )
 
-        // Non-debuggable release build with valid SHA-256 cert passes
+        // Non-debuggable release build with valid SHA-256 release cert passes
         assertTrue(
             SecurityVault.evaluateIntegrityInternal(
                 certHashes = listOf(randomCert),
-                expectedDebugCert = expectedDebugCert,
                 isDebuggableFlag = false,
                 debuggerAttached = false,
                 isDebugBuild = false,

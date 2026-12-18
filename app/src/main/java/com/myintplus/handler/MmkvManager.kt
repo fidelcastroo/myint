@@ -1195,6 +1195,7 @@ object MmkvManager {
         AppConfig.PREF_VPN_CORE_RUNNING,
         AppConfig.PREF_CLOUD_INITIAL_RESTORE_COMPLETED,
         AppConfig.PREF_USER_QUOTA_BYTES,
+        AppConfig.PREF_USER_QUOTA_BYTES_V2,
         AppConfig.PREF_USER_REMOTE_USED_BYTES,
         AppConfig.PREF_INTERNET_BLOCKER_RUNNING,
     )
@@ -1291,6 +1292,15 @@ object MmkvManager {
 
     fun setSignedInAccount(email: String, displayName: String? = null) {
         val cleanEmail = email.trim()
+        val previousEmail = AdminPrivacy.normalizeEmail(getSignedInEmail())
+        val nextEmail = AdminPrivacy.normalizeEmail(cleanEmail)
+        if (previousEmail.isNotEmpty() && previousEmail != nextEmail) {
+            settingsStorage.remove(AppConfig.PREF_USER_QUOTA_BYTES)
+            settingsStorage.remove(AppConfig.PREF_USER_QUOTA_BYTES_V2)
+            settingsStorage.remove(AppConfig.PREF_USER_REMOTE_USED_BYTES)
+            settingsStorage.remove(AppConfig.PREF_IS_ADMIN_VERIFIED)
+            settingsStorage.remove(AppConfig.PREF_ADMIN_VERIFIED_HASH)
+        }
         val resolvedName = displayName?.trim()?.takeIf { it.isNotEmpty() }
             ?: cleanEmail.substringBefore('@')
         settingsStorage.encode(AppConfig.PREF_AUTH_EMAIL, cleanEmail)
@@ -1355,6 +1365,7 @@ object MmkvManager {
         settingsStorage.remove(AppConfig.PREF_CLOUD_RESTORED_EMAIL)
         settingsStorage.remove(AppConfig.PREF_CLOUD_INITIAL_RESTORE_COMPLETED)
         settingsStorage.remove(AppConfig.PREF_USER_QUOTA_BYTES)
+        settingsStorage.remove(AppConfig.PREF_USER_QUOTA_BYTES_V2)
         settingsStorage.remove(AppConfig.PREF_USER_REMOTE_USED_BYTES)
         clearSupabaseSession()
         clearMessagingState()
@@ -1474,12 +1485,26 @@ object MmkvManager {
         settingsStorage.sync()
     }
 
-    fun getUserQuotaBytes(): Long? =
-        settingsStorage.decodeLong(AppConfig.PREF_USER_QUOTA_BYTES, -1L).takeIf { it > 0L }
+    private const val QUOTA_UNSET_SENTINEL = Long.MIN_VALUE
+    const val QUOTA_UNLIMITED_VALUE = -1L
+
+    fun getUserQuotaBytes(): Long? {
+        val raw = settingsStorage.decodeLong(AppConfig.PREF_USER_QUOTA_BYTES_V2, QUOTA_UNSET_SENTINEL)
+        return when {
+            raw == QUOTA_UNLIMITED_VALUE -> QUOTA_UNLIMITED_VALUE
+            raw > 0L -> raw
+            else -> null
+        }
+    }
 
     fun setUserQuotaBytes(quotaBytes: Long?) {
-        val encoded = quotaBytes?.takeIf { it > 0L } ?: -1L
-        settingsStorage.encode(AppConfig.PREF_USER_QUOTA_BYTES, encoded)
+        val encoded = when {
+            quotaBytes == QUOTA_UNLIMITED_VALUE -> QUOTA_UNLIMITED_VALUE
+            quotaBytes != null && quotaBytes > 0L -> quotaBytes
+            else -> QUOTA_UNSET_SENTINEL
+        }
+        settingsStorage.encode(AppConfig.PREF_USER_QUOTA_BYTES_V2, encoded)
+        settingsStorage.remove(AppConfig.PREF_USER_QUOTA_BYTES)
         settingsStorage.sync()
     }
 
@@ -1495,7 +1520,7 @@ object MmkvManager {
         maxOf(getTotalUsedBytes(), getRemoteUsedBytes())
 
     fun getRemainingQuotaBytes(extraPendingBytes: Long = 0L): Long? {
-        val quota = getUserQuotaBytes() ?: return null
+        val quota = getUserQuotaBytes()?.takeIf { it > 0L } ?: return null
         val used = getEffectiveTotalUsedBytes() + extraPendingBytes.coerceAtLeast(0L)
         return (quota - used).coerceAtLeast(0L)
     }

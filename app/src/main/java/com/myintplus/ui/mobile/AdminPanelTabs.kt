@@ -677,19 +677,25 @@ internal fun AdminMembersTab(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            val quotaBytes = member.quotaBytes?.takeIf { it > 0L }
+                            val quotaBytes = member.quotaBytes
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                StatusPill(
-                                    label = if (quotaBytes != null) {
-                                        stringResource(R.string.admin_quota_badge_gb, quotaBytes.toQuotaPlanGbString())
-                                    } else {
-                                        stringResource(R.string.admin_quota_badge_unlimited)
-                                    },
-                                    color = if (quotaBytes != null) Color(0xFFF59E0B) else Color(0xFF00D4FF)
-                                )
+                                when {
+                                    quotaBytes == -1L -> StatusPill(
+                                        label = stringResource(R.string.admin_quota_badge_unlimited),
+                                        color = Color(0xFF00D4FF)
+                                    )
+                                    quotaBytes != null && quotaBytes > 0L -> StatusPill(
+                                        label = stringResource(R.string.admin_quota_badge_gb, quotaBytes.toQuotaPlanGbString()),
+                                        color = Color(0xFFF59E0B)
+                                    )
+                                    else -> StatusPill(
+                                        label = stringResource(R.string.admin_quota_badge_default),
+                                        color = IosGray
+                                    )
+                                }
                             }
                             Text(
                                 text = if (member.lastSeenAtMillis > 0L) {

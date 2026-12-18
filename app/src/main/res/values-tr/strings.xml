@@ -763,6 +763,8 @@
     <string name="theme_default_black_subtitle">Standart AMOLED siyah arayüz</string>
     <string name="selected_badge">Seçili</string>
 
+    <string name="drawer_admin_account_badge">Yönetici Hesabı</string>
+    <string name="quota_default_usage_title">Toplam Kullanım</string>
     <string name="quota_unlimited_title">Sınırsız</string>
     <string name="quota_unlimited_subtitle">Kota derdi yok, dilediğin kadar kullan</string>
     <string name="quota_spent_label">Harcanan</string>
@@ -772,13 +774,16 @@
     <string name="error_quota_exceeded">İnternet kotanız doldu. VPN durduruldu; kotanız artırılana kadar bağlanamazsınız.</string>
 
     <string name="admin_action_assign_quota">Kota Ata</string>
+    <string name="admin_quota_badge_default">Varsayılan</string>
+    <string name="admin_quota_chip_default">Varsayılan (Eski Görünüm)</string>
     <string name="admin_quota_badge_unlimited">Sınırsız</string>
     <string name="admin_quota_badge_gb">%1$s Kota</string>
     <string name="admin_quota_dialog_title">Kullanıcı Kotası Ata</string>
     <string name="admin_quota_dialog_subtitle">%1$s için aylık veya toplam veri kotası seçin.</string>
     <string name="admin_quota_custom_label">Özel Kota (GB)</string>
-    <string name="admin_quota_custom_placeholder">Örn: 50 veya 15.5</string>
-    <string name="admin_quota_invalid_input">Geçerli bir GB değeri girin</string>
+    <string name="admin_quota_custom_placeholder">Örn: 50 veya 15,5</string>
+    <string name="admin_quota_zero_hint">0 girilirse Varsayılan (eski sade görünüm) olarak ayarlanır.</string>
+    <string name="admin_quota_invalid_input">Geçerli, negatif olmayan bir GB değeri girin</string>
     <string name="admin_quota_saved">Kullanıcı kotası güncellendi</string>
 
     <string name="title_internet_blocker">İnterneti Kes</string>

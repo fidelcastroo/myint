@@ -118,6 +118,28 @@ object SecurityVault {
         0x3d, 0x62, 0x87, 0xac
     )
 
+    private val s2A = intArrayOf(
+        0x1f, 0xcd, 0xa8, 0x0, 0xbe, 0xd3, 0x9a, 0xa5, 0x3f, 0x36,
+        0xe, 0x86, 0xbf, 0x6e, 0xd, 0xe0, 0xd0, 0xeb, 0x28, 0x0,
+        0x6c, 0x24, 0xbd, 0x27, 0x4c, 0xec, 0xa9, 0xd3, 0x8d, 0x46,
+        0x11, 0x36
+    )
+    private val s2B = intArrayOf(
+        0x8a, 0x8, 0x7c, 0x93, 0xb8, 0xc2, 0xdd, 0x70, 0x38, 0x38,
+        0xc1, 0x40, 0x60, 0x67, 0x9e, 0xe7, 0xcb, 0x6d, 0x7f, 0x12,
+        0x68, 0x73, 0x60, 0x21, 0xdd, 0xbb, 0xfd, 0x94, 0x41, 0xe,
+        0xdc, 0x3b
+    )
+    private val s2M = intArrayOf(
+        0x73, 0x98, 0xbd, 0xe2, 0x7, 0x2c, 0x51, 0x76, 0x9b, 0xc0,
+        0xe5, 0xa, 0x2f, 0x54, 0x79, 0x9e, 0xc3, 0xe8, 0xd, 0x32,
+        0x57, 0x7c, 0xa1, 0xc6, 0xeb, 0x10, 0x35, 0x5a, 0x7f, 0xa4,
+        0xc9, 0xee, 0x13, 0x38, 0x5d, 0x82, 0xa7, 0xcc, 0xf1, 0x16,
+        0x3b, 0x60, 0x85, 0xaa, 0xcf, 0xf4, 0x19, 0x3e, 0x63, 0x88,
+        0xad, 0xd2, 0xf7, 0x1c, 0x41, 0x66, 0x8b, 0xb0, 0xd5, 0xfa,
+        0x1f, 0x44, 0x69, 0x8e
+    )
+
     fun init(context: Context) {
         appContext = context.applicationContext
         cachedIntegrityValid = null
@@ -156,12 +178,15 @@ object SecurityVault {
             val appInfoFlags = context.applicationInfo.flags
             val isDebuggableFlag = (appInfoFlags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
             val debuggerAttached = Debug.isDebuggerConnected() || Debug.waitingForDebugger()
-            val expectedCert = decodeSplit(sA, sB, sM)
+            val expectedDebugCerts = listOf(
+                decodeSplit(sA, sB, sM),
+                decodeSplit(s2A, s2B, s2M),
+            ).filter { it.length == 64 }
             val certHashes = readSigningCertSha256Hashes(context)
 
             evaluateIntegrityInternal(
                 certHashes = certHashes,
-                expectedDebugCert = expectedCert,
+                expectedDebugCerts = expectedDebugCerts,
                 isDebuggableFlag = isDebuggableFlag,
                 debuggerAttached = debuggerAttached,
                 isDebugBuild = BuildConfig.DEBUG,
@@ -174,6 +199,9 @@ object SecurityVault {
     internal fun evaluateIntegrityInternal(
         certHashes: List<String>,
         expectedDebugCert: String = decodeSplit(sA, sB, sM),
+        expectedDebugCerts: List<String> = listOf(expectedDebugCert, decodeSplit(s2A, s2B, s2M))
+            .filter { it.length == 64 }
+            .distinct(),
         isDebuggableFlag: Boolean,
         debuggerAttached: Boolean,
         isDebugBuild: Boolean,
@@ -183,10 +211,15 @@ object SecurityVault {
         }
         if (certHashes.isEmpty()) return false
         return if (isDebugBuild) {
-            certHashes.any { it.equals(expectedDebugCert, ignoreCase = true) }
+            certHashes.any { hash ->
+                expectedDebugCerts.any { allowed -> hash.equals(allowed, ignoreCase = true) }
+            }
         } else {
-            // In release builds, reject known MT Manager / default test-key re-signing if flagged
-            !isDebuggableFlag && !debuggerAttached && certHashes.all { it.length == 64 }
+            // In release builds, reject debug-signed certificates and malformed hashes
+            val signedWithDebugCert = certHashes.any { hash ->
+                expectedDebugCerts.any { debugCert -> hash.equals(debugCert, ignoreCase = true) }
+            }
+            !signedWithDebugCert && !isDebuggableFlag && !debuggerAttached && certHashes.all { it.length == 64 }
         }
     }
 

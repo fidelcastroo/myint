@@ -860,6 +860,14 @@ SET total_bytes_used = greatest(
     created_at = coalesce(created_at, last_seen_at, now()),
     last_seen_at = coalesce(last_seen_at, now());
 
+-- Explicitly enforce NULL default for unassigned accounts and clear legacy 0 rows
+ALTER TABLE public.app_users
+    ALTER COLUMN quota_bytes SET DEFAULT NULL;
+
+UPDATE public.app_users
+SET quota_bytes = NULL
+WHERE quota_bytes = 0;
+
 ALTER TABLE public.app_users ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS app_users_select_own_or_admin ON public.app_users;
@@ -875,6 +883,7 @@ CREATE POLICY app_users_select_own_or_admin
         )
     );
 
+DROP FUNCTION IF EXISTS public.admin_set_user_quota(text, text, numeric);
 CREATE OR REPLACE FUNCTION public.admin_set_user_quota(
     p_admin_email text DEFAULT NULL,
     p_target_email text DEFAULT NULL,
@@ -898,10 +907,14 @@ BEGIN
         RAISE EXCEPTION 'Hedef uye e-postasi gerekli' USING ERRCODE = '22023';
     END IF;
 
-    IF p_quota_gb IS NULL OR p_quota_gb <= 0 THEN
+    IF p_quota_gb IS NULL OR p_quota_gb = 0 THEN
         v_quota_bytes := NULL;
+    ELSIF p_quota_gb < 0 THEN
+        v_quota_bytes := -1;
+    ELSIF p_quota_gb > 1000000 THEN
+        RAISE EXCEPTION 'Kota ust siniri asildi (maksimum 1000000 GB)' USING ERRCODE = '22023';
     ELSE
-        v_quota_bytes := round(p_quota_gb * 1024::numeric * 1024::numeric * 1024::numeric)::bigint;
+        v_quota_bytes := round(p_quota_gb * 1073741824.0)::bigint;
     END IF;
 
     UPDATE public.app_users au
@@ -934,6 +947,7 @@ $$;
 REVOKE ALL ON FUNCTION public.admin_set_user_quota(text, text, numeric) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.admin_set_user_quota(text, text, numeric) TO anon, authenticated, service_role;
 
+DROP FUNCTION IF EXISTS public.get_user_quota_status(text);
 CREATE OR REPLACE FUNCTION public.get_user_quota_status(p_email text DEFAULT NULL)
 RETURNS TABLE (
     email text,
@@ -963,7 +977,11 @@ BEGIN
     RETURN QUERY
     SELECT
         lower(trim(au.email)) AS email,
-        CASE WHEN au.quota_bytes IS NOT NULL AND au.quota_bytes > 0 THEN au.quota_bytes ELSE NULL END AS quota_bytes,
+        CASE
+            WHEN au.quota_bytes = -1 THEN -1::bigint
+            WHEN au.quota_bytes IS NOT NULL AND au.quota_bytes > 0 THEN au.quota_bytes
+            ELSE NULL::bigint
+        END AS quota_bytes,
         greatest(
             coalesce(au.total_bytes_used, 0),
             coalesce(au.used_bytes, 0),
@@ -1034,7 +1052,11 @@ BEGIN
             )::bigint AS total_bytes_used,
             greatest(coalesce(au.bytes_downloaded, 0), 0)::bigint AS bytes_downloaded,
             greatest(coalesce(au.bytes_uploaded, 0), 0)::bigint AS bytes_uploaded,
-            CASE WHEN au.quota_bytes IS NOT NULL AND au.quota_bytes > 0 THEN au.quota_bytes ELSE NULL END AS quota_bytes,
+            CASE
+                WHEN au.quota_bytes = -1 THEN -1::bigint
+                WHEN au.quota_bytes IS NOT NULL AND au.quota_bytes > 0 THEN au.quota_bytes
+                ELSE NULL::bigint
+            END AS quota_bytes,
             au.last_seen_at AS last_seen_at,
             au.created_at AS created_at
         FROM public.app_users au

@@ -103,6 +103,7 @@ object AppConfig {
     const val PREF_VPN_CORE_RUNNING = "pref_vpn_core_running"
     const val PREF_CLOUD_INITIAL_RESTORE_COMPLETED = "pref_cloud_initial_restore_completed"
     const val PREF_USER_QUOTA_BYTES = "pref_user_quota_bytes"
+    const val PREF_USER_QUOTA_BYTES_V2 = "pref_user_quota_bytes_v2"
     const val PREF_USER_REMOTE_USED_BYTES = "pref_user_remote_used_bytes"
     const val PREF_INTERNET_BLOCKER_RUNNING = "pref_internet_blocker_running"
     const val PREF_INTERNET_BLOCKER_PACKAGES = "pref_internet_blocker_packages"

@@ -595,6 +595,12 @@ private fun AdminRenameServerDialog(
     )
 }
 
+private enum class AdminQuotaSelection {
+    DEFAULT,
+    UNLIMITED,
+    CUSTOM,
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AdminMemberQuotaDialog(
@@ -618,11 +624,19 @@ private fun AdminMemberQuotaDialog(
         }
     }
     var customGbText by remember(member) { mutableStateOf(initialGbText) }
-    var isUnlimitedSelected by remember(member) {
-        mutableStateOf(member.quotaBytes == null || member.quotaBytes <= 0L)
+    var selectedMode by remember(member) {
+        mutableStateOf(
+            when {
+                member.quotaBytes == -1L -> AdminQuotaSelection.UNLIMITED
+                member.quotaBytes != null && member.quotaBytes > 0L -> AdminQuotaSelection.CUSTOM
+                else -> AdminQuotaSelection.DEFAULT
+            }
+        )
     }
+    var validationError by remember(member) { mutableStateOf<String?>(null) }
     val presetValues = remember { listOf(10, 25, 50, 100) }
     val amberAccent = Color(0xFFF59E0B)
+    val cyanAccent = Color(0xFF00D4FF)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -646,21 +660,52 @@ private fun AdminMemberQuotaDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    val chipUnlimitedTag = "admin_quota_chip_unlimited"
+                    val isDefaultSelected = selectedMode == AdminQuotaSelection.DEFAULT
                     Surface(
                         onClick = {
-                            isUnlimitedSelected = true
+                            selectedMode = AdminQuotaSelection.DEFAULT
                             customGbText = ""
+                            validationError = null
                         },
                         shape = RoundedCornerShape(10.dp),
-                        color = if (isUnlimitedSelected) Color(0xFF00D4FF).copy(alpha = 0.22f) else Color(0xFF232329),
+                        color = if (isDefaultSelected) Color.White.copy(alpha = 0.14f) else Color(0xFF232329),
                         border = BorderStroke(
                             1.dp,
-                            if (isUnlimitedSelected) Color(0xFF00D4FF) else IosSeparatorDark
+                            if (isDefaultSelected) Color(0xFFA1A1AA) else IosSeparatorDark
                         ),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
-                            .testTag(chipUnlimitedTag)
+                            .testTag("admin_quota_chip_default")
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = stringResource(R.string.admin_quota_chip_default),
+                                color = if (isDefaultSelected) Color.White else Color(0xFFD4D4D8),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+
+                    val isUnlimitedSelected = selectedMode == AdminQuotaSelection.UNLIMITED
+                    Surface(
+                        onClick = {
+                            selectedMode = AdminQuotaSelection.UNLIMITED
+                            customGbText = ""
+                            validationError = null
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (isUnlimitedSelected) cyanAccent.copy(alpha = 0.22f) else Color(0xFF232329),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isUnlimitedSelected) cyanAccent else IosSeparatorDark
+                        ),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("admin_quota_chip_unlimited")
                     ) {
                         Box(
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -668,7 +713,7 @@ private fun AdminMemberQuotaDialog(
                         ) {
                             Text(
                                 text = stringResource(R.string.admin_quota_badge_unlimited),
-                                color = if (isUnlimitedSelected) Color(0xFF00D4FF) else Color.White,
+                                color = if (isUnlimitedSelected) cyanAccent else Color.White,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -676,12 +721,13 @@ private fun AdminMemberQuotaDialog(
                     }
 
                     presetValues.forEach { preset ->
-                        val isPresetSelected = !isUnlimitedSelected &&
+                        val isPresetSelected = selectedMode == AdminQuotaSelection.CUSTOM &&
                             customGbText.trim().replace(',', '.').toDoubleOrNull() == preset.toDouble()
                         Surface(
                             onClick = {
-                                isUnlimitedSelected = false
+                                selectedMode = AdminQuotaSelection.CUSTOM
                                 customGbText = preset.toString()
+                                validationError = null
                             },
                             shape = RoundedCornerShape(10.dp),
                             color = if (isPresetSelected) amberAccent.copy(alpha = 0.22f) else Color(0xFF232329),
@@ -712,7 +758,12 @@ private fun AdminMemberQuotaDialog(
                     value = customGbText,
                     onValueChange = { next ->
                         customGbText = next
-                        isUnlimitedSelected = next.isBlank()
+                        validationError = null
+                        selectedMode = if (next.isBlank()) {
+                            AdminQuotaSelection.DEFAULT
+                        } else {
+                            AdminQuotaSelection.CUSTOM
+                        }
                     },
                     label = {
                         Text(
@@ -728,12 +779,21 @@ private fun AdminMemberQuotaDialog(
                             fontSize = 13.sp
                         )
                     },
+                    supportingText = {
+                        Text(
+                            text = validationError ?: stringResource(R.string.admin_quota_zero_hint),
+                            color = if (validationError != null) IosRed else IosGray,
+                            fontSize = 11.5.sp
+                        )
+                    },
+                    isError = validationError != null,
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     shape = RoundedCornerShape(12.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = amberAccent,
                         unfocusedBorderColor = IosSeparatorDark,
+                        errorBorderColor = IosRed,
                         focusedTextColor = Color.White,
                         unfocusedTextColor = Color.White,
                         cursorColor = amberAccent,
@@ -747,14 +807,30 @@ private fun AdminMemberQuotaDialog(
         confirmButton = {
             TextButton(
                 onClick = {
-                    if (isUnlimitedSelected && customGbText.isBlank()) {
-                        onSave(null)
-                    } else {
-                        val parsedGb = customGbText.trim().replace(',', '.').toDoubleOrNull()
-                        if (parsedGb == null || parsedGb <= 0.0) {
-                            context.toastError(R.string.admin_quota_invalid_input)
-                        } else {
-                            onSave(parsedGb)
+                    when (selectedMode) {
+                        AdminQuotaSelection.DEFAULT -> onSave(null)
+                        AdminQuotaSelection.UNLIMITED -> onSave(-1.0)
+                        AdminQuotaSelection.CUSTOM -> {
+                            val normalized = customGbText.trim().replace(',', '.')
+                            if (normalized.isEmpty()) {
+                                onSave(null)
+                                return@TextButton
+                            }
+                            val parsedGb = normalized.toDoubleOrNull()
+                            when {
+                                parsedGb == null || parsedGb.isNaN() || parsedGb.isInfinite() || parsedGb < 0.0 -> {
+                                    val msg = context.getString(R.string.admin_quota_invalid_input)
+                                    validationError = msg
+                                    context.toastError(R.string.admin_quota_invalid_input)
+                                }
+                                parsedGb == 0.0 -> onSave(null)
+                                parsedGb > 1_000_000.0 -> {
+                                    val msg = context.getString(R.string.admin_quota_invalid_input)
+                                    validationError = msg
+                                    context.toastError(R.string.admin_quota_invalid_input)
+                                }
+                                else -> onSave(parsedGb)
+                            }
                         }
                     }
                 },
