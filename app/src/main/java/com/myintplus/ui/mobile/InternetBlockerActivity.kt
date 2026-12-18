@@ -102,53 +102,44 @@ data class BlockerAppItem(
 
 class InternetBlockerActivity : BaseComponentActivity() {
 
-    private var pendingPackagesToStart: List<String> = emptyList()
-
-    private val requestVpnPermission =
-        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            if (result.resultCode == RESULT_OK && pendingPackagesToStart.isNotEmpty()) {
-                launchBlockerService(pendingPackagesToStart)
-            }
-            pendingPackagesToStart = emptyList()
-        }
-
-    private fun startBlockerWithPermissionCheck(packages: Collection<String>) {
+    private fun applyBlockerPackages(packages: Collection<String>) {
         val sanitized = InternetBlockVpnService.sanitizeBlockedPackages(packages, packageName)
         if (sanitized.isEmpty()) {
             toast(R.string.blocker_no_apps_selected)
             return
         }
-        val prepareIntent = VpnService.prepare(this)
-        if (prepareIntent == null) {
-            launchBlockerService(sanitized)
+        MmkvManager.setInternetBlockerPackages(sanitized.toSet())
+        MmkvManager.setInternetBlockerRunning(true)
+        stopLegacyBlockerServiceIfAny()
+        if (MmkvManager.isVpnCoreRunning()) {
+            LauncherManager.restartService(this)
+            toast(R.string.blocker_applied_with_vpn)
         } else {
-            pendingPackagesToStart = sanitized
-            requestVpnPermission.launch(prepareIntent)
+            toast(R.string.blocker_saved_vpn_off)
         }
-    }
-
-    private fun launchBlockerService(sanitizedPackages: List<String>) {
-        val intent = Intent(this, InternetBlockVpnService::class.java).apply {
-            putStringArrayListExtra(
-                InternetBlockVpnService.EXTRA_BLOCKED_PACKAGES,
-                ArrayList(sanitizedPackages),
-            )
-        }
-        ContextCompat.startForegroundService(this, intent)
     }
 
     private fun stopBlockerService() {
+        MmkvManager.setInternetBlockerRunning(false)
+        stopLegacyBlockerServiceIfAny()
+        if (MmkvManager.isVpnCoreRunning()) {
+            LauncherManager.restartService(this)
+            toast(R.string.blocker_stopped_with_vpn)
+        }
+    }
+
+    private fun stopLegacyBlockerServiceIfAny() {
         val intent = Intent(this, InternetBlockVpnService::class.java).apply {
             action = InternetBlockVpnService.ACTION_STOP
         }
-        startService(intent)
+        runCatching { startService(intent) }
     }
 
     @Composable
     override fun ScreenContent() {
         InternetBlockerScreen(
             onBackClick = { finish() },
-            onStartOrUpdateBlocker = ::startBlockerWithPermissionCheck,
+            onStartOrUpdateBlocker = ::applyBlockerPackages,
             onStopBlocker = ::stopBlockerService,
         )
     }
@@ -178,7 +169,6 @@ private fun InternetBlockerScreen(
     }
     var activeAppliedPackages by remember { mutableStateOf(selectedPackages) }
     var isBlockerRunning by remember { mutableStateOf(MmkvManager.isInternetBlockerRunning()) }
-    var showVpnConflictDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         val loaded = loadInstalledBlockerApps(context, selectedPackages)
@@ -254,11 +244,8 @@ private fun InternetBlockerScreen(
             context.toast(R.string.blocker_no_apps_selected)
             return
         }
-        if (MmkvManager.isVpnCoreRunning()) {
-            showVpnConflictDialog = true
-            return
-        }
         activeAppliedPackages = selectedPackages
+        isBlockerRunning = true
         onStartOrUpdateBlocker(selectedPackages)
     }
 
@@ -412,6 +399,37 @@ private fun InternetBlockerScreen(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .testTag("blocker_vpn_share_info_card"),
+                shape = RoundedCornerShape(12.dp),
+                color = Color(0xFF2563EB).copy(alpha = 0.12f),
+                border = BorderStroke(0.8.dp, Color(0xFF2563EB).copy(alpha = 0.35f)),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(android.R.drawable.ic_dialog_info),
+                        contentDescription = null,
+                        tint = Color(0xFF60A5FA),
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.blocker_vpn_share_info),
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
+                    )
+                }
+            }
+
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 6.dp),
                 shape = RoundedCornerShape(14.dp),
                 color = if (themeStyle.isThemed) themeStyle.cardBackground else MaterialTheme.colorScheme.surfaceContainerLow,
@@ -518,50 +536,6 @@ private fun InternetBlockerScreen(
                 }
             }
         }
-    }
-
-    if (showVpnConflictDialog) {
-        AlertDialog(
-            onDismissRequest = { showVpnConflictDialog = false },
-            title = {
-                Text(
-                    text = stringResource(R.string.conflict_blocker_vs_vpn_title),
-                    fontWeight = FontWeight.Bold,
-                )
-            },
-            text = {
-                Text(text = stringResource(R.string.conflict_blocker_vs_vpn_message))
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showVpnConflictDialog = false
-                        LauncherManager.stopService(context)
-                        MmkvManager.setVpnCoreRunning(false)
-                        coroutineScope.launch {
-                            delay(350L)
-                            activeAppliedPackages = selectedPackages
-                            onStartOrUpdateBlocker(selectedPackages)
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF2563EB),
-                        contentColor = Color.White,
-                    ),
-                    modifier = Modifier.testTag("conflict_blocker_confirm_button"),
-                ) {
-                    Text(stringResource(R.string.action_continue))
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { showVpnConflictDialog = false },
-                    modifier = Modifier.testTag("conflict_blocker_cancel_button"),
-                ) {
-                    Text(stringResource(android.R.string.cancel))
-                }
-            },
-        )
     }
 }
 

@@ -296,25 +296,6 @@ open class MainActivity : HelperBaseComponentActivity() {
             startV2Ray()
             return
         }
-        if (MmkvManager.isInternetBlockerRunning()) {
-            AlertDialog.Builder(this)
-                .setTitle(R.string.conflict_vpn_vs_blocker_title)
-                .setMessage(R.string.conflict_vpn_vs_blocker_message)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.action_continue) { _, _ ->
-                    val stopBlockerIntent = Intent(this, InternetBlockVpnService::class.java).apply {
-                        action = InternetBlockVpnService.ACTION_STOP
-                    }
-                    runCatching { startService(stopBlockerIntent) }
-                    MmkvManager.setInternetBlockerRunning(false)
-                    lifecycleScope.launch {
-                        delay(300L)
-                        continueVpnPermissionAndStart()
-                    }
-                }
-                .show()
-            return
-        }
         continueVpnPermissionAndStart()
     }
 

@@ -861,10 +861,14 @@
     <string name="drawer_internet_blocker_subtitle">Seçtiğin uygulamaların erişimini kapat</string>
     <string name="blocker_search_hint">Uygulama veya paket ara</string>
     <string name="blocker_select_all">Tümünü seç</string>
-    <string name="blocker_status_blocked">Erişim kapatılacak</string>
+    <string name="blocker_status_blocked">VPN paylaşımı dışında</string>
     <string name="blocker_status_open">İnternet açık</string>
-    <string name="blocker_cta_start">İnterneti Kes · %1$d uygulama</string>
-    <string name="blocker_cta_stop">İnterneti Aç (Korumayı Durdur)</string>
+    <string name="blocker_vpn_share_info">Myint VPN açıkken seçtiğiniz uygulamalar yalnızca VPN paylaşımından çıkarılır; ana Myint VPN bağlantısı kesilmez. VPN kapalıyken ikinci bir VPN başlatılmaz, seçimleriniz kaydedilir ve normal internet devam eder.</string>
+    <string name="blocker_applied_with_vpn">Seçili uygulamalar VPN paylaşımından çıkarıldı; Myint VPN aktif kalmaya devam ediyor.</string>
+    <string name="blocker_saved_vpn_off">Seçimler kaydedildi. Myint VPN bağlandığında seçili uygulamalar VPN dışına alınacak.</string>
+    <string name="blocker_stopped_with_vpn">Seçili uygulamalar yeniden VPN paylaşımına dahil edildi.</string>
+    <string name="blocker_cta_start">Uygula · %1$d uygulama</string>
+    <string name="blocker_cta_stop">VPN Dışına Almayı Durdur</string>
     <string name="blocker_cta_update">Güncelle · %1$d uygulama</string>
     <string name="blocker_empty_apps">Yüklü uygulama bulunamadı</string>
     <string name="blocker_no_apps_selected">Lütfen en az bir uygulama seçin</string>

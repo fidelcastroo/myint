@@ -280,28 +280,49 @@ class CoreVpnService : VpnService(), ServiceControl {
      */
     private fun configurePerAppProxy(builder: Builder) {
         val selfPackageName = BuildConfig.APPLICATION_ID
+        val blockedShareApps = if (MmkvManager.isInternetBlockerRunning()) {
+            MmkvManager.getInternetBlockerPackages()
+                .asSequence()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() && it != selfPackageName }
+                .toSet()
+        } else {
+            emptySet()
+        }
 
-        // If per-app proxy is not enabled, disallow the VPN service's own package and return
+        fun disallowPackages(packages: Set<String>) {
+            packages.forEach { pkg ->
+                try {
+                    builder.addDisallowedApplication(pkg)
+                } catch (e: PackageManager.NameNotFoundException) {
+                    LogUtil.e(AppConfig.TAG, "StartCore-VPN: Failed to configure app", e)
+                }
+            }
+        }
+
+        // If per-app proxy is not enabled, disallow self plus any InternetBlocker exclusions
         if (MmkvManager.decodeSettingsBool(AppConfig.PREF_PER_APP_PROXY) == false) {
-            builder.addDisallowedApplication(selfPackageName)
+            disallowPackages(blockedShareApps + selfPackageName)
             return
         }
 
-        // If no apps are selected, disallow the VPN service's own package and return
+        // If no per-app proxy apps are selected, disallow self plus any InternetBlocker exclusions
         val apps = MmkvManager.decodeSettingsStringSet(AppConfig.PREF_PER_APP_PROXY_SET)?.toMutableSet()
         if (apps.isNullOrEmpty()) {
-            builder.addDisallowedApplication(selfPackageName)
+            disallowPackages(blockedShareApps + selfPackageName)
             return
         }
 
         val bypassApps = MmkvManager.decodeSettingsBool(AppConfig.PREF_BYPASS_APPS)
-        // Handle the VPN service's own package according to the mode
+        // Handle the VPN service's own package and InternetBlocker exclusions according to the mode
         if (bypassApps) {
             apps.add(selfPackageName)
+            apps.addAll(blockedShareApps)
         } else {
             apps.remove(selfPackageName)
+            apps.removeAll(blockedShareApps)
             if (apps.isEmpty()) {
-                builder.addDisallowedApplication(selfPackageName)
+                disallowPackages(blockedShareApps + selfPackageName)
                 return
             }
         }
@@ -312,7 +333,7 @@ class CoreVpnService : VpnService(), ServiceControl {
                     // In bypass mode, disallow the selected apps
                     builder.addDisallowedApplication(it)
                 } else {
-                    // In proxy mode, only allow the selected apps
+                    // In proxy mode, only allow the selected non-blocked apps
                     builder.addAllowedApplication(it)
                 }
             } catch (e: PackageManager.NameNotFoundException) {

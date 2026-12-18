@@ -2230,6 +2230,13 @@ object SupabaseMessagingManager {
         )
     }
 
+    private val SUPABASE_UUID_REGEX = Regex(
+        "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    )
+
+    internal fun isValidSupabaseUuid(id: String?): Boolean =
+        !id.isNullOrBlank() && SUPABASE_UUID_REGEX.matches(id.trim())
+
     suspend fun recordPublicServerUsage(
         serverId: String,
         serverName: String? = null,
@@ -2237,7 +2244,7 @@ object SupabaseMessagingManager {
     ): Boolean = withContext(Dispatchers.IO) {
         val cleanServerId = serverId.trim()
         val cleanEmail = AdminPrivacy.normalizeEmail(userEmail ?: MmkvManager.getSignedInEmail())
-        if (cleanServerId.isEmpty() || cleanEmail.isEmpty() || !CloudSyncConfig.isConfigured()) {
+        if (!isValidSupabaseUuid(cleanServerId) || cleanEmail.isEmpty() || !CloudSyncConfig.isConfigured()) {
             return@withContext false
         }
         runCatching {

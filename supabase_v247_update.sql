@@ -534,6 +534,18 @@ BEGIN
         RETURN;
     END IF;
 
+    IF NOT EXISTS (
+        SELECT 1
+        FROM public.managed_servers ms
+        WHERE ms.id::text = v_server_id
+          AND (
+              coalesce(ms.is_public, false) = true
+              OR lower(trim(coalesce(ms.target_email, ''))) = '__public__'
+          )
+    ) THEN
+        RETURN;
+    END IF;
+
     INSERT INTO public.public_server_usage (
         server_id,
         server_name,

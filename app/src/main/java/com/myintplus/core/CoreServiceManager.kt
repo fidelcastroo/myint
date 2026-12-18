@@ -91,6 +91,7 @@ object CoreServiceManager {
     private var currentlyAppliedMtu: Int? = null
 
     private val quotaStopTriggered = AtomicBoolean(false)
+    private val publicUsageRecordedInSession = AtomicBoolean(false)
 
     private val socksLockSync = Any()
     private var socksWakeLock: PowerManager.WakeLock? = null
@@ -229,25 +230,59 @@ object CoreServiceManager {
         quotaStopTriggered.set(false)
         MmkvManager.setVpnCoreRunning(true)
         if (!isReload) {
+            publicUsageRecordedInSession.set(false)
             MessageHelper.sendMsg2UI(service, AppConfig.MSG_STATE_START_SUCCESS, "")
-            val isPublicSrv = config.isPublicServer || config.subscriptionId == AppConfig.PUBLIC_SERVERS_GROUP_ID
+            val isPublicSrv = config.isPublicServer
             val remoteServerId = config.managedServerId?.trim().orEmpty()
-            if (isPublicSrv && remoteServerId.isNotEmpty()) {
+            if (isPublicSrv && SupabaseMessagingManager.isValidSupabaseUuid(remoteServerId)) {
                 val srvName = config.remarks
-                connectionTestScope.launch {
-                    runCatching {
-                        SupabaseMessagingManager.recordPublicServerUsage(
-                            serverId = remoteServerId,
-                            serverName = srvName,
-                        )
-                    }.onFailure { err ->
-                        LogUtil.w(AppConfig.TAG, "recordPublicServerUsage silent fail for $remoteServerId", err)
-                    }
-                }
+                schedulePublicServerUsageRecordWhenConnected(
+                    serverGuid = guid,
+                    remoteServerId = remoteServerId,
+                    serverName = srvName,
+                )
             }
         }
         startTrafficStatsPolling()
         LogUtil.i(AppConfig.TAG, "StartCore-Manager: Core started successfully")
+    }
+
+    private fun schedulePublicServerUsageRecordWhenConnected(
+        serverGuid: String,
+        remoteServerId: String,
+        serverName: String,
+    ) {
+        connectionTestScope.launch {
+            delay(1_500L)
+            if (!isRunning() || activeServerGuid != serverGuid) return@launch
+            val delayMs = runCatching {
+                coreController.measureDelay(SettingsManager.getDelayTestUrl())
+            }.getOrDefault(-1L)
+            val confirmedConnected = if (delayMs >= 0L) {
+                true
+            } else {
+                if (!isRunning() || activeServerGuid != serverGuid) return@launch
+                val fallbackDelay = runCatching {
+                    coreController.measureDelay(SettingsManager.getDelayTestUrl(true))
+                }.getOrDefault(-1L)
+                fallbackDelay >= 0L
+            }
+            if (!confirmedConnected || !isRunning() || activeServerGuid != serverGuid) {
+                return@launch
+            }
+            if (!publicUsageRecordedInSession.compareAndSet(false, true)) {
+                return@launch
+            }
+            runCatching {
+                SupabaseMessagingManager.recordPublicServerUsage(
+                    serverId = remoteServerId,
+                    serverName = serverName,
+                )
+            }.onFailure { err ->
+                publicUsageRecordedInSession.set(false)
+                LogUtil.w(AppConfig.TAG, "recordPublicServerUsage silent fail for $remoteServerId", err)
+            }
+        }
     }
 
     /**
@@ -263,6 +298,7 @@ object CoreServiceManager {
         // Flush remaining Go-side traffic counters synchronously BEFORE stopping the core loop.
         pollAndFlushTrafficStats(syncDisk = true, forceCloudReport = true, allowQuotaCutoff = false)
         activeServerGuid = null
+        publicUsageRecordedInSession.set(false)
         MmkvManager.setVpnCoreRunning(false)
         releaseSocksKeepAliveLocks()
         updateAppliedVpnMtu(null)
