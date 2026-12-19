@@ -101,4 +101,38 @@ class SecurityVaultTest {
             )
         )
     }
+
+    @Test
+    fun pinnedSigningCertSlotWorksWithoutBreakingExistingChecks() {
+        val pinnedCert = "1111111111111111111111111111111111111111111111111111111111111111"
+        val otherCert = "2222222222222222222222222222222222222222222222222222222222222222"
+
+        assertTrue(
+            SecurityVault.evaluateIntegrityInternal(
+                certHashes = listOf(pinnedCert),
+                pinnedSigningCertSha256 = "11:11:11:11:11:11:11:11:11:11:11:11:11:11:11:11:11:11:11:11:11:11:11:11:11:11:11:11:11:11:11:11",
+                isDebuggableFlag = true,
+                debuggerAttached = false,
+                isDebugBuild = true,
+            )
+        )
+        assertTrue(
+            SecurityVault.evaluateIntegrityInternal(
+                certHashes = listOf(pinnedCert),
+                pinnedSigningCertSha256 = pinnedCert,
+                isDebuggableFlag = false,
+                debuggerAttached = false,
+                isDebugBuild = false,
+            )
+        )
+        assertFalse(
+            SecurityVault.evaluateIntegrityInternal(
+                certHashes = listOf(otherCert),
+                pinnedSigningCertSha256 = pinnedCert,
+                isDebuggableFlag = false,
+                debuggerAttached = false,
+                isDebugBuild = false,
+            )
+        )
+    }
 }

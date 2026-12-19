@@ -1,0 +1,176 @@
+name: Android Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release etiketi (ornek: v2.4.8)'
+        required: true
+        type: string
+      version_code:
+        description: 'Opsiyonel versionCode (bos birakilirsa etiketten hesaplanir)'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    name: Build Signed APK & Upload Release Asset
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate release tag and versions
+        id: meta
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+          INPUT_VERSION_CODE: ${{ github.event.inputs.version_code }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [ -n "${INPUT_TAG}" ]; then
+            RELEASE_TAG="${INPUT_TAG}"
+          elif [ "${REF_TYPE}" = "tag" ]; then
+            RELEASE_TAG="${REF_NAME}"
+          else
+            echo "::error::Release etiketi zorunludur (ornek: v2.4.8)."
+            exit 1
+          fi
+
+          if ! [[ "${RELEASE_TAG}" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Gecersiz release etiketi: '${RELEASE_TAG}'. Etiket 'vX.Y.Z' biciminde olmalidir."
+            exit 1
+          fi
+
+          MAJOR="${BASH_REMATCH[1]}"
+          MINOR="${BASH_REMATCH[2]}"
+          PATCH="${BASH_REMATCH[3]}"
+          VERSION_NAME="${RELEASE_TAG#v}"
+
+          GRADLE_VERSION_CODE=$(grep -E 'versionCode\s*=\s*.*([0-9]+)' app/build.gradle.kts | grep -oE '[0-9]+' | tail -n 1 || true)
+          GRADLE_VERSION_NAME=$(grep -E 'versionName\s*=.*"[^"]+"' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/' | tail -n 1 || true)
+
+          if [ -n "${GRADLE_VERSION_NAME}" ] && [ "${GRADLE_VERSION_NAME}" != "${VERSION_NAME}" ]; then
+            echo "::warning::app/build.gradle.kts varsayilan versionName (${GRADLE_VERSION_NAME}) etiket (${VERSION_NAME}) ile farkli; derlemede ${VERSION_NAME} kullanilacak."
+          fi
+
+          if [ -n "${INPUT_VERSION_CODE}" ]; then
+            if ! [[ "${INPUT_VERSION_CODE}" =~ ^[1-9][0-9]*$ ]]; then
+              echo "::error::version_code pozitif tam sayi olmalidir: '${INPUT_VERSION_CODE}'."
+              exit 1
+            fi
+            VERSION_CODE="${INPUT_VERSION_CODE}"
+          else
+            if [ "${MINOR}" -lt 10 ] && [ "${PATCH}" -lt 10 ]; then
+              VERSION_CODE=$((MAJOR * 100 + MINOR * 10 + PATCH))
+            else
+              echo "::error::MINOR (${MINOR}) veya PATCH (${PATCH}) >= 10 icin version_code input'u acikca verilmelidir."
+              exit 1
+            fi
+            if [ -n "${GRADLE_VERSION_CODE}" ] && [ "${VERSION_CODE}" -lt "${GRADLE_VERSION_CODE}" ]; then
+              echo "::error::Hesaplanan versionCode (${VERSION_CODE}) Gradle varsayilanindan (${GRADLE_VERSION_CODE}) kucuk; version_code input'u verin."
+              exit 1
+            fi
+          fi
+
+          APK_NAME="myint-${RELEASE_TAG}-debug.apk"
+          echo "RELEASE_TAG=${RELEASE_TAG}" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=${VERSION_NAME}" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=${VERSION_CODE}" >> "$GITHUB_ENV"
+          echo "APK_NAME=${APK_NAME}" >> "$GITHUB_ENV"
+          echo "Release tag=${RELEASE_TAG}, versionName=${VERSION_NAME}, versionCode=${VERSION_CODE}, asset=${APK_NAME}"
+
+      - name: Validate signing secrets
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          MISSING=""
+          [ -z "${SIGNING_KEYSTORE_BASE64}" ] && MISSING="${MISSING} SIGNING_KEYSTORE_BASE64"
+          [ -z "${KEYSTORE_PASSWORD}" ] && MISSING="${MISSING} KEYSTORE_PASSWORD"
+          [ -z "${KEY_ALIAS}" ] && MISSING="${MISSING} KEY_ALIAS"
+          [ -z "${KEY_PASSWORD}" ] && MISSING="${MISSING} KEY_PASSWORD"
+          if [ -n "${MISSING}" ]; then
+            echo "::error::Eksik GitHub Secret(lar):${MISSING}. Rastgele debug anahtariyla release uretilmesini onlemek icin is akisi durduruldu."
+            exit 1
+          fi
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Decode and verify signing keystore
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          KEYSTORE_FILE="${RUNNER_TEMP}/signing.jks"
+          printf '%s' "${SIGNING_KEYSTORE_BASE64}" | tr -d '[:space:]' | base64 -d > "${KEYSTORE_FILE}"
+          if [ ! -s "${KEYSTORE_FILE}" ]; then
+            echo "::error::Cozulen signing.jks dosyasi bos."
+            exit 1
+          fi
+          keytool -list -keystore "${KEYSTORE_FILE}" -storepass "${KEYSTORE_PASSWORD}" -alias "${KEY_ALIAS}" >/dev/null
+          echo "KEYSTORE_PATH=${KEYSTORE_FILE}" >> "$GITHUB_ENV"
+          echo "Keystore basariyla cozuldu ve dogrulandi."
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Build signed APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Prepare release asset
+        run: |
+          set -euo pipefail
+          SOURCE_APK="app/build/outputs/apk/debug/app-debug.apk"
+          if [ ! -s "${SOURCE_APK}" ]; then
+            echo "::error::Derlenen APK bulunamadi: ${SOURCE_APK}"
+            exit 1
+          fi
+          mkdir -p release-assets
+          cp "${SOURCE_APK}" "release-assets/${APK_NAME}"
+          ls -lh "release-assets/${APK_NAME}"
+
+      - name: Upload APK to GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          files: release-assets/${{ env.APK_NAME }}
+          fail_on_unmatched_files: true
+          overwrite_files: true
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/signing.jks"

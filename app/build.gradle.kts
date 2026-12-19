@@ -11,12 +11,26 @@ android {
     namespace = "com.myintplus"
     compileSdk = 36
 
+    val envVersionCode = System.getenv("VERSION_CODE")?.trim()?.toIntOrNull()?.takeIf { it > 0 }
+    val envVersionName = System.getenv("VERSION_NAME")?.trim()?.takeIf { it.isNotEmpty() }
+
+    val envKeystorePath = System.getenv("KEYSTORE_PATH")?.trim().orEmpty()
+    val envKeystorePassword = System.getenv("KEYSTORE_PASSWORD").orEmpty()
+    val envKeyAlias = System.getenv("KEY_ALIAS")?.trim().orEmpty()
+    val envKeyPassword = System.getenv("KEY_PASSWORD").orEmpty()
+    val hasPinnedKeystore = envKeystorePath.isNotEmpty() &&
+        envKeystorePassword.isNotEmpty() &&
+        envKeyAlias.isNotEmpty() &&
+        envKeyPassword.isNotEmpty() &&
+        file(envKeystorePath).isFile
+    val localDebugKeystore = file("${rootDir}/debug.keystore")
+
     defaultConfig {
         applicationId = "com.myintplus"
         minSdk = 24
         targetSdk = 36
-        versionCode = 247
-        versionName = "2.4.7"
+        versionCode = envVersionCode ?: 247
+        versionName = envVersionName ?: "2.4.7"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
@@ -26,19 +40,35 @@ android {
     }
 
     signingConfigs {
-        getByName("debug") {
-            storeFile = file("${rootDir}/debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+        if (hasPinnedKeystore) {
+            create("pinned") {
+                storeFile = file(envKeystorePath)
+                storePassword = envKeystorePassword
+                keyAlias = envKeyAlias
+                keyPassword = envKeyPassword
+            }
+        } else if (localDebugKeystore.isFile) {
+            getByName("debug") {
+                storeFile = localDebugKeystore
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
         }
     }
 
     buildTypes {
         debug {
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (hasPinnedKeystore) {
+                signingConfigs.getByName("pinned")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
         release {
+            if (hasPinnedKeystore) {
+                signingConfig = signingConfigs.getByName("pinned")
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

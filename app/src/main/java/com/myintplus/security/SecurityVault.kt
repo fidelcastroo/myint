@@ -173,6 +173,17 @@ object SecurityVault {
         return valid
     }
 
+    /**
+     * Sabit (kalici) imzalama anahtarinin SHA-256 parmak izi icin tek temiz tanimlama alani.
+     * Deger bosken mevcut debug (3c7a1b67... / 62ac7dcf...) ve release kurallari degismeden calisir.
+     * Yeni bir .jks anahtarina gecildiginde colonsuz 64 karakter hex SHA-256 buraya yazilmalidir.
+     */
+    private const val PINNED_SIGNING_CERT_SHA256 = ""
+
+    private fun normalizeSha256(value: String): String {
+        return value.trim().replace(":", "").replace(" ", "").lowercase(Locale.ROOT)
+    }
+
     private fun evaluateContextIntegrity(context: Context): Boolean {
         return try {
             val appInfoFlags = context.applicationInfo.flags
@@ -187,6 +198,7 @@ object SecurityVault {
             evaluateIntegrityInternal(
                 certHashes = certHashes,
                 expectedDebugCerts = expectedDebugCerts,
+                pinnedSigningCertSha256 = PINNED_SIGNING_CERT_SHA256,
                 isDebuggableFlag = isDebuggableFlag,
                 debuggerAttached = debuggerAttached,
                 isDebugBuild = BuildConfig.DEBUG,
@@ -202,6 +214,7 @@ object SecurityVault {
         expectedDebugCerts: List<String> = listOf(expectedDebugCert, decodeSplit(s2A, s2B, s2M))
             .filter { it.length == 64 }
             .distinct(),
+        pinnedSigningCertSha256: String = PINNED_SIGNING_CERT_SHA256,
         isDebuggableFlag: Boolean,
         debuggerAttached: Boolean,
         isDebugBuild: Boolean,
@@ -210,16 +223,31 @@ object SecurityVault {
             return false
         }
         if (certHashes.isEmpty()) return false
+        val normalizedPinned = normalizeSha256(pinnedSigningCertSha256)
+            .takeIf { it.length == 64 && it.all { ch -> ch in '0'..'9' || ch in 'a'..'f' } }
+
         return if (isDebugBuild) {
+            val allowedDebugCerts = if (normalizedPinned != null) {
+                (expectedDebugCerts + normalizedPinned).distinct()
+            } else {
+                expectedDebugCerts
+            }
             certHashes.any { hash ->
-                expectedDebugCerts.any { allowed -> hash.equals(allowed, ignoreCase = true) }
+                allowedDebugCerts.any { allowed -> hash.equals(allowed, ignoreCase = true) }
             }
         } else {
             // In release builds, reject debug-signed certificates and malformed hashes
             val signedWithDebugCert = certHashes.any { hash ->
                 expectedDebugCerts.any { debugCert -> hash.equals(debugCert, ignoreCase = true) }
             }
-            !signedWithDebugCert && !isDebuggableFlag && !debuggerAttached && certHashes.all { it.length == 64 }
+            val matchesPinned = normalizedPinned == null || certHashes.any { hash ->
+                hash.equals(normalizedPinned, ignoreCase = true)
+            }
+            !signedWithDebugCert &&
+                matchesPinned &&
+                !isDebuggableFlag &&
+                !debuggerAttached &&
+                certHashes.all { it.length == 64 }
         }
     }
 
