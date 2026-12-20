@@ -88,6 +88,7 @@ private enum class AdminTab(val labelRes: Int) {
     Servers(R.string.admin_tab_servers),
     Assign(R.string.admin_tab_assign),
     Announce(R.string.admin_tab_announce),
+    ForcedUpdate(R.string.admin_tab_forced_update),
 }
 
 class AdminPanelActivity : BaseComponentActivity() {
@@ -289,6 +290,11 @@ class AdminPanelActivity : BaseComponentActivity() {
                         onUndoAnnouncementClick = { ann ->
                             adminViewModel.deleteAnnouncement(signedInEmail, ann)
                         }
+                    )
+
+                    AdminTab.ForcedUpdate -> AdminForcedUpdateTab(
+                        signedInEmail = signedInEmail,
+                        members = dashboard.users,
                     )
                 }
             }

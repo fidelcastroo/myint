@@ -79,6 +79,11 @@ class QSTileService : TileService() {
      */
     override fun onClick() {
         super.onClick()
+        if (com.myintplus.update.AppUpdateManager.isMandatoryUpdateLocked()) {
+            LauncherManager.stopService(this)
+            setState(Tile.STATE_INACTIVE)
+            return
+        }
         when (qsTile.state) {
             Tile.STATE_INACTIVE -> {
                 LauncherManager.startServiceFromToggle(this)

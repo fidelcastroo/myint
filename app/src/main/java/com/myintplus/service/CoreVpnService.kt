@@ -23,6 +23,7 @@ import com.myintplus.handler.MmkvManager
 import com.myintplus.handler.NotificationManager
 import com.myintplus.handler.SettingsManager
 import com.myintplus.root.RootLanSharing
+import com.myintplus.update.AppUpdateManager
 import com.myintplus.util.AppIconFetcher
 import com.myintplus.util.LogUtil
 import com.myintplus.util.Utils
@@ -89,6 +90,15 @@ class CoreVpnService : VpnService(), ServiceControl {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         NotificationManager.ensureForeground()
+        if (intent?.action == AppUpdateManager.ACTION_STOP_FOR_MANDATORY_UPDATE ||
+            AppUpdateManager.isMandatoryUpdateLocked()
+        ) {
+            LogUtil.w(AppConfig.TAG, "StartCore-VPN: Blocked by mandatory update lock")
+            MmkvManager.encodeSettings(AppConfig.PREF_VPN_SHOULD_STAY_CONNECTED, false)
+            stopAllService(false)
+            stopSelf()
+            return START_NOT_STICKY
+        }
         // Always-on VPN restarts from OS deliver intent.action == SERVICE_INTERFACE or null intent.
         // Reset any stuck start lock left by a killed process to allow setupVpnService() to run.
         val isSystemVpnStart = intent == null || intent.action == SERVICE_INTERFACE

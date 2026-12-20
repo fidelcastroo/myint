@@ -1274,5 +1274,636 @@ $$;
 REVOKE ALL ON FUNCTION public.increment_user_traffic(bigint, bigint, text, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.increment_user_traffic(bigint, bigint, text, text) TO anon, authenticated, service_role;
 
+-- ============================================================================
+-- Admin-Controlled Mandatory Forced Update Rules & RPCs (idempotent)
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS public.forced_update_rules (
+    id bigserial PRIMARY KEY,
+    target_scope text NOT NULL CHECK (target_scope IN ('all', 'user')),
+    target_email text,
+    min_version_code integer NOT NULL CHECK (min_version_code > 0),
+    target_version_name text NOT NULL,
+    apk_url text NOT NULL,
+    apk_size_bytes bigint,
+    sha256_digest text,
+    changelog text,
+    exclude_admins boolean NOT NULL DEFAULT false,
+    is_active boolean NOT NULL DEFAULT true,
+    created_by text,
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT chk_forced_update_scope_email CHECK (
+        (target_scope = 'all' AND target_email IS NULL)
+        OR (target_scope = 'user' AND target_email IS NOT NULL AND length(trim(target_email)) > 0)
+    )
+);
+
+-- ============================================================================
+-- Forced Update Exemptions Table (idempotent)
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS public.forced_update_exemptions (
+    id bigserial PRIMARY KEY,
+    target_email text NOT NULL,
+    exempt_up_to_version_code integer CHECK (exempt_up_to_version_code IS NULL OR exempt_up_to_version_code > 0),
+    is_active boolean NOT NULL DEFAULT true,
+    created_by text,
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT uq_forced_update_exemptions_target_email UNIQUE (target_email)
+);
+
+-- Normalize any pre-existing target_email values safely before enforcing lowercase uniqueness
+WITH ranked_exemptions AS (
+    SELECT
+        id,
+        lower(trim(target_email)) AS norm_email,
+        ROW_NUMBER() OVER (
+            PARTITION BY lower(trim(target_email))
+            ORDER BY is_active DESC, updated_at DESC, id DESC
+        ) AS rn
+    FROM public.forced_update_exemptions
+    WHERE target_email IS NOT NULL AND length(trim(target_email)) > 0
+)
+DELETE FROM public.forced_update_exemptions e
+USING ranked_exemptions r
+WHERE e.id = r.id AND r.rn > 1;
+
+UPDATE public.forced_update_exemptions
+SET target_email = lower(trim(target_email))
+WHERE target_email IS NOT NULL AND target_email <> lower(trim(target_email));
+
+ALTER TABLE public.forced_update_exemptions ENABLE ROW LEVEL SECURITY;
+
+REVOKE INSERT, UPDATE, DELETE ON TABLE public.forced_update_exemptions FROM anon, authenticated;
+DROP POLICY IF EXISTS forced_update_exemptions_no_direct_access ON public.forced_update_exemptions;
+CREATE POLICY forced_update_exemptions_no_direct_access
+    ON public.forced_update_exemptions
+    FOR ALL
+    TO anon, authenticated
+    USING (false)
+    WITH CHECK (false);
+
+-- Normalize any pre-existing target_email values safely before partial unique index creation
+UPDATE public.forced_update_rules
+SET target_email = NULL
+WHERE target_scope = 'all' AND target_email IS NOT NULL;
+
+UPDATE public.forced_update_rules
+SET target_email = lower(trim(target_email))
+WHERE target_scope = 'user' AND target_email IS NOT NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_forced_update_all_active
+    ON public.forced_update_rules (target_scope)
+    WHERE target_scope = 'all' AND is_active = true;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_forced_update_user_active
+    ON public.forced_update_rules (lower(trim(target_email)))
+    WHERE target_scope = 'user' AND is_active = true;
+
+ALTER TABLE public.forced_update_rules ENABLE ROW LEVEL SECURITY;
+
+-- Block direct client mutations; all reads/writes go through SECURITY DEFINER RPCs
+REVOKE INSERT, UPDATE, DELETE ON TABLE public.forced_update_rules FROM anon, authenticated;
+DROP POLICY IF EXISTS forced_update_rules_no_direct_access ON public.forced_update_rules;
+CREATE POLICY forced_update_rules_no_direct_access
+    ON public.forced_update_rules
+    FOR ALL
+    TO anon, authenticated
+    USING (false)
+    WITH CHECK (false);
+
+DROP FUNCTION IF EXISTS public.admin_send_forced_update_all(text, integer, text, text, bigint, text, text, boolean);
+CREATE OR REPLACE FUNCTION public.admin_send_forced_update_all(
+    p_admin_email text,
+    p_min_version_code integer,
+    p_target_version_name text,
+    p_apk_url text,
+    p_apk_size_bytes bigint DEFAULT NULL,
+    p_sha256_digest text DEFAULT NULL,
+    p_changelog text DEFAULT NULL,
+    p_exclude_admins boolean DEFAULT true
+)
+RETURNS bigint
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+DECLARE
+    v_admin_email text := lower(trim(coalesce(p_admin_email, '')));
+    v_version_name text := trim(coalesce(p_target_version_name, ''));
+    v_apk_url text := trim(coalesce(p_apk_url, ''));
+    v_digest text := NULLIF(lower(trim(coalesce(p_sha256_digest, ''))), '');
+    v_changelog text := NULLIF(trim(coalesce(p_changelog, '')), '');
+    v_rule_id bigint;
+    v_now timestamptz := now();
+BEGIN
+    IF NOT coalesce(public.check_is_admin(v_admin_email), false) THEN
+        RAISE EXCEPTION 'Yetkisiz erisim: yonetici yetkisi gerekli' USING ERRCODE = '42501';
+    END IF;
+
+    IF p_min_version_code IS NULL OR p_min_version_code <= 0 THEN
+        RAISE EXCEPTION 'Gecerli bir min_version_code girin' USING ERRCODE = '22023';
+    END IF;
+
+    IF v_version_name = '' OR v_apk_url = '' OR v_apk_url NOT LIKE 'https://%' THEN
+        RAISE EXCEPTION 'Gecerli surum adi ve https APK URL gerekli' USING ERRCODE = '22023';
+    END IF;
+
+    UPDATE public.forced_update_rules
+    SET is_active = false,
+        updated_at = v_now
+    WHERE target_scope = 'all'
+      AND is_active = true;
+
+    -- Admins are always exempt on the server side regardless of p_exclude_admins.
+    INSERT INTO public.forced_update_rules (
+        target_scope,
+        target_email,
+        min_version_code,
+        target_version_name,
+        apk_url,
+        apk_size_bytes,
+        sha256_digest,
+        changelog,
+        exclude_admins,
+        is_active,
+        created_by,
+        updated_at
+    )
+    VALUES (
+        'all',
+        NULL,
+        p_min_version_code,
+        v_version_name,
+        v_apk_url,
+        CASE WHEN p_apk_size_bytes IS NOT NULL AND p_apk_size_bytes > 0 THEN p_apk_size_bytes ELSE NULL END,
+        v_digest,
+        v_changelog,
+        true,
+        true,
+        v_admin_email,
+        v_now
+    )
+    RETURNING id INTO v_rule_id;
+
+    RETURN v_rule_id;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.admin_send_forced_update_all(text, integer, text, text, bigint, text, text, boolean) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.admin_send_forced_update_all(text, integer, text, text, bigint, text, text, boolean) TO anon, authenticated, service_role;
+
+DROP FUNCTION IF EXISTS public.admin_send_forced_update_users(text, text[], integer, text, text, bigint, text, text);
+CREATE OR REPLACE FUNCTION public.admin_send_forced_update_users(
+    p_admin_email text,
+    p_target_emails text[],
+    p_min_version_code integer,
+    p_target_version_name text,
+    p_apk_url text,
+    p_apk_size_bytes bigint DEFAULT NULL,
+    p_sha256_digest text DEFAULT NULL,
+    p_changelog text DEFAULT NULL
+)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+DECLARE
+    v_admin_email text := lower(trim(coalesce(p_admin_email, '')));
+    v_version_name text := trim(coalesce(p_target_version_name, ''));
+    v_apk_url text := trim(coalesce(p_apk_url, ''));
+    v_digest text := NULLIF(lower(trim(coalesce(p_sha256_digest, ''))), '');
+    v_changelog text := NULLIF(trim(coalesce(p_changelog, '')), '');
+    v_email text;
+    v_processed integer := 0;
+    v_now timestamptz := now();
+BEGIN
+    IF NOT coalesce(public.check_is_admin(v_admin_email), false) THEN
+        RAISE EXCEPTION 'Yetkisiz erisim: yonetici yetkisi gerekli' USING ERRCODE = '42501';
+    END IF;
+
+    IF p_min_version_code IS NULL OR p_min_version_code <= 0 THEN
+        RAISE EXCEPTION 'Gecerli bir min_version_code girin' USING ERRCODE = '22023';
+    END IF;
+
+    IF v_version_name = '' OR v_apk_url = '' OR v_apk_url NOT LIKE 'https://%' THEN
+        RAISE EXCEPTION 'Gecerli surum adi ve https APK URL gerekli' USING ERRCODE = '22023';
+    END IF;
+
+    IF p_target_emails IS NULL OR array_length(p_target_emails, 1) IS NULL THEN
+        RAISE EXCEPTION 'En az bir hedef e-posta adresi girin' USING ERRCODE = '22023';
+    END IF;
+
+    FOR v_email IN
+        SELECT DISTINCT lower(trim(e))
+        FROM unnest(p_target_emails) AS e
+        WHERE e IS NOT NULL
+          AND length(trim(e)) > 0
+          AND trim(e) ~* '^[^@\s]+@[^@\s]+\.[^@\s]+$'
+    LOOP
+        -- Silently skip admin accounts; admins never receive forced update rules.
+        IF coalesce(public.check_is_admin(v_email), false) THEN
+            CONTINUE;
+        END IF;
+
+        -- Targeted re-send lifts any prior active exemption for this user.
+        UPDATE public.forced_update_exemptions
+        SET is_active = false,
+            updated_at = v_now
+        WHERE lower(trim(target_email)) = v_email
+          AND is_active = true;
+
+        UPDATE public.forced_update_rules
+        SET is_active = false,
+            updated_at = v_now
+        WHERE target_scope = 'user'
+          AND lower(trim(target_email)) = v_email
+          AND is_active = true;
+
+        INSERT INTO public.forced_update_rules (
+            target_scope,
+            target_email,
+            min_version_code,
+            target_version_name,
+            apk_url,
+            apk_size_bytes,
+            sha256_digest,
+            changelog,
+            exclude_admins,
+            is_active,
+            created_by,
+            updated_at
+        )
+        VALUES (
+            'user',
+            v_email,
+            p_min_version_code,
+            v_version_name,
+            v_apk_url,
+            CASE WHEN p_apk_size_bytes IS NOT NULL AND p_apk_size_bytes > 0 THEN p_apk_size_bytes ELSE NULL END,
+            v_digest,
+            v_changelog,
+            false,
+            true,
+            v_admin_email,
+            v_now
+        );
+
+        v_processed := v_processed + 1;
+    END LOOP;
+
+    RETURN v_processed;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.admin_send_forced_update_users(text, text[], integer, text, text, bigint, text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.admin_send_forced_update_users(text, text[], integer, text, text, bigint, text, text) TO anon, authenticated, service_role;
+
+DROP FUNCTION IF EXISTS public.admin_get_forced_update_rules(text);
+CREATE OR REPLACE FUNCTION public.admin_get_forced_update_rules(
+    p_admin_email text
+)
+RETURNS TABLE (
+    id bigint,
+    target_scope text,
+    target_email text,
+    min_version_code integer,
+    target_version_name text,
+    apk_url text,
+    apk_size_bytes bigint,
+    sha256_digest text,
+    changelog text,
+    exclude_admins boolean,
+    is_active boolean,
+    created_by text,
+    updated_at timestamptz
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+DECLARE
+    v_admin_email text := lower(trim(coalesce(p_admin_email, '')));
+BEGIN
+    IF NOT coalesce(public.check_is_admin(v_admin_email), false) THEN
+        RAISE EXCEPTION 'Yetkisiz erisim: yonetici yetkisi gerekli' USING ERRCODE = '42501';
+    END IF;
+
+    RETURN QUERY
+    SELECT
+        r.id,
+        r.target_scope,
+        r.target_email,
+        r.min_version_code,
+        r.target_version_name,
+        r.apk_url,
+        r.apk_size_bytes,
+        r.sha256_digest,
+        r.changelog,
+        r.exclude_admins,
+        r.is_active,
+        r.created_by,
+        r.updated_at
+    FROM public.forced_update_rules r
+    WHERE r.is_active = true
+    ORDER BY r.updated_at DESC, r.id DESC;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.admin_get_forced_update_rules(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.admin_get_forced_update_rules(text) TO anon, authenticated, service_role;
+
+DROP FUNCTION IF EXISTS public.admin_revoke_forced_update(text, bigint);
+CREATE OR REPLACE FUNCTION public.admin_revoke_forced_update(
+    p_admin_email text,
+    p_rule_id bigint
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+DECLARE
+    v_admin_email text := lower(trim(coalesce(p_admin_email, '')));
+BEGIN
+    IF NOT coalesce(public.check_is_admin(v_admin_email), false) THEN
+        RAISE EXCEPTION 'Yetkisiz erisim: yonetici yetkisi gerekli' USING ERRCODE = '42501';
+    END IF;
+
+    UPDATE public.forced_update_rules
+    SET is_active = false,
+        updated_at = now()
+    WHERE id = p_rule_id
+      AND is_active = true;
+
+    RETURN FOUND;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.admin_revoke_forced_update(text, bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.admin_revoke_forced_update(text, bigint) TO anon, authenticated, service_role;
+
+DROP FUNCTION IF EXISTS public.admin_revoke_all_forced_updates(text);
+CREATE OR REPLACE FUNCTION public.admin_revoke_all_forced_updates(
+    p_admin_email text
+)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+DECLARE
+    v_admin_email text := lower(trim(coalesce(p_admin_email, '')));
+    v_cancelled integer := 0;
+BEGIN
+    IF NOT coalesce(public.check_is_admin(v_admin_email), false) THEN
+        RAISE EXCEPTION 'Yetkisiz erisim: yonetici yetkisi gerekli' USING ERRCODE = '42501';
+    END IF;
+
+    UPDATE public.forced_update_rules
+    SET is_active = false,
+        updated_at = now()
+    WHERE is_active = true;
+
+    GET DIAGNOSTICS v_cancelled = ROW_COUNT;
+    RETURN v_cancelled;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.admin_revoke_all_forced_updates(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.admin_revoke_all_forced_updates(text) TO anon, authenticated, service_role;
+
+DROP FUNCTION IF EXISTS public.admin_cancel_forced_update_for_users(text, text[], boolean);
+CREATE OR REPLACE FUNCTION public.admin_cancel_forced_update_for_users(
+    p_admin_email text,
+    p_target_emails text[],
+    p_exempt_future_versions boolean DEFAULT false
+)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+DECLARE
+    v_admin_email text := lower(trim(coalesce(p_admin_email, '')));
+    v_email text;
+    v_processed integer := 0;
+    v_all_min_version_code integer;
+    v_exempt_all boolean := coalesce(p_exempt_future_versions, false);
+    v_now timestamptz := now();
+BEGIN
+    IF NOT coalesce(public.check_is_admin(v_admin_email), false) THEN
+        RAISE EXCEPTION 'Yetkisiz erisim: yonetici yetkisi gerekli' USING ERRCODE = '42501';
+    END IF;
+
+    IF p_target_emails IS NULL OR array_length(p_target_emails, 1) IS NULL THEN
+        RAISE EXCEPTION 'En az bir hedef e-posta adresi girin' USING ERRCODE = '22023';
+    END IF;
+
+    SELECT r.min_version_code
+    INTO v_all_min_version_code
+    FROM public.forced_update_rules r
+    WHERE r.target_scope = 'all'
+      AND r.is_active = true
+    ORDER BY r.min_version_code DESC, r.updated_at DESC, r.id DESC
+    LIMIT 1;
+
+    FOR v_email IN
+        SELECT DISTINCT lower(trim(e))
+        FROM unnest(p_target_emails) AS e
+        WHERE e IS NOT NULL
+          AND length(trim(e)) > 0
+          AND trim(e) ~* '^[^@\s]+@[^@\s]+\.[^@\s]+$'
+    LOOP
+        UPDATE public.forced_update_rules
+        SET is_active = false,
+            updated_at = v_now
+        WHERE target_scope = 'user'
+          AND lower(trim(target_email)) = v_email
+          AND is_active = true;
+
+        IF v_exempt_all OR v_all_min_version_code IS NOT NULL THEN
+            INSERT INTO public.forced_update_exemptions (
+                target_email,
+                exempt_up_to_version_code,
+                is_active,
+                created_by,
+                updated_at
+            )
+            VALUES (
+                v_email,
+                CASE WHEN v_exempt_all THEN NULL ELSE v_all_min_version_code END,
+                true,
+                v_admin_email,
+                v_now
+            )
+            ON CONFLICT (target_email) DO UPDATE
+            SET exempt_up_to_version_code = CASE
+                    WHEN v_exempt_all THEN NULL
+                    WHEN public.forced_update_exemptions.is_active = true
+                         AND public.forced_update_exemptions.exempt_up_to_version_code IS NULL THEN NULL
+                    WHEN public.forced_update_exemptions.is_active = true
+                         AND public.forced_update_exemptions.exempt_up_to_version_code IS NOT NULL
+                        THEN greatest(public.forced_update_exemptions.exempt_up_to_version_code, EXCLUDED.exempt_up_to_version_code)
+                    ELSE EXCLUDED.exempt_up_to_version_code
+                END,
+                is_active = true,
+                created_by = v_admin_email,
+                updated_at = v_now;
+        END IF;
+
+        v_processed := v_processed + 1;
+    END LOOP;
+
+    RETURN v_processed;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.admin_cancel_forced_update_for_users(text, text[], boolean) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.admin_cancel_forced_update_for_users(text, text[], boolean) TO anon, authenticated, service_role;
+
+DROP FUNCTION IF EXISTS public.admin_get_forced_update_exemptions(text);
+CREATE OR REPLACE FUNCTION public.admin_get_forced_update_exemptions(
+    p_admin_email text
+)
+RETURNS TABLE (
+    id bigint,
+    target_email text,
+    exempt_up_to_version_code integer,
+    is_active boolean,
+    created_by text,
+    updated_at timestamptz
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+DECLARE
+    v_admin_email text := lower(trim(coalesce(p_admin_email, '')));
+BEGIN
+    IF NOT coalesce(public.check_is_admin(v_admin_email), false) THEN
+        RAISE EXCEPTION 'Yetkisiz erisim: yonetici yetkisi gerekli' USING ERRCODE = '42501';
+    END IF;
+
+    RETURN QUERY
+    SELECT
+        e.id,
+        e.target_email,
+        e.exempt_up_to_version_code,
+        e.is_active,
+        e.created_by,
+        e.updated_at
+    FROM public.forced_update_exemptions e
+    WHERE e.is_active = true
+    ORDER BY e.updated_at DESC, e.id DESC;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.admin_get_forced_update_exemptions(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.admin_get_forced_update_exemptions(text) TO anon, authenticated, service_role;
+
+DROP FUNCTION IF EXISTS public.admin_remove_forced_update_exemption(text, text);
+CREATE OR REPLACE FUNCTION public.admin_remove_forced_update_exemption(
+    p_admin_email text,
+    p_target_email text
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+DECLARE
+    v_admin_email text := lower(trim(coalesce(p_admin_email, '')));
+    v_target_email text := lower(trim(coalesce(p_target_email, '')));
+BEGIN
+    IF NOT coalesce(public.check_is_admin(v_admin_email), false) THEN
+        RAISE EXCEPTION 'Yetkisiz erisim: yonetici yetkisi gerekli' USING ERRCODE = '42501';
+    END IF;
+
+    IF v_target_email = '' THEN
+        RAISE EXCEPTION 'Gecerli hedef e-posta gerekli' USING ERRCODE = '22023';
+    END IF;
+
+    UPDATE public.forced_update_exemptions
+    SET is_active = false,
+        updated_at = now()
+    WHERE lower(trim(target_email)) = v_target_email
+      AND is_active = true;
+
+    RETURN FOUND;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.admin_remove_forced_update_exemption(text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.admin_remove_forced_update_exemption(text, text) TO anon, authenticated, service_role;
+
+DROP FUNCTION IF EXISTS public.get_pending_forced_update(text);
+CREATE OR REPLACE FUNCTION public.get_pending_forced_update(
+    p_user_email text DEFAULT NULL
+)
+RETURNS TABLE (
+    id bigint,
+    target_scope text,
+    target_email text,
+    min_version_code integer,
+    target_version_name text,
+    apk_url text,
+    apk_size_bytes bigint,
+    sha256_digest text,
+    changelog text,
+    exclude_admins boolean,
+    updated_at timestamptz
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+DECLARE
+    v_email text := lower(trim(coalesce(nullif(trim(auth.jwt() ->> 'email'), ''), p_user_email, '')));
+BEGIN
+    -- Admins are always exempt from mandatory updates regardless of active rules or exclude_admins.
+    IF v_email <> '' AND coalesce(public.check_is_admin(v_email), false) THEN
+        RETURN;
+    END IF;
+
+    RETURN QUERY
+    SELECT
+        r.id,
+        r.target_scope,
+        r.target_email,
+        r.min_version_code,
+        r.target_version_name,
+        r.apk_url,
+        r.apk_size_bytes,
+        r.sha256_digest,
+        r.changelog,
+        r.exclude_admins,
+        r.updated_at
+    FROM public.forced_update_rules r
+    WHERE r.is_active = true
+      AND (
+          (r.target_scope = 'user' AND v_email <> '' AND lower(trim(r.target_email)) = v_email)
+          OR r.target_scope = 'all'
+      )
+      AND NOT EXISTS (
+          SELECT 1
+          FROM public.forced_update_exemptions ex
+          WHERE v_email <> ''
+            AND ex.is_active = true
+            AND lower(trim(ex.target_email)) = v_email
+            AND (
+                ex.exempt_up_to_version_code IS NULL
+                OR r.min_version_code <= ex.exempt_up_to_version_code
+            )
+      )
+    ORDER BY r.min_version_code DESC, r.updated_at DESC, r.id DESC
+    LIMIT 1;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.get_pending_forced_update(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_pending_forced_update(text) TO anon, authenticated, service_role;
+
 -- Reload PostgREST schema cache so new tables, columns, and RPCs are live immediately
 NOTIFY pgrst, 'reload schema';

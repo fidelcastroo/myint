@@ -169,10 +169,28 @@ jobs:
           cp "${SOURCE_APK}" "release-assets/${APK_NAME}"
           ls -lh "release-assets/${APK_NAME}"
 
+      - name: Prepare idempotent release body
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          EXISTING_BODY=$(gh release view "${RELEASE_TAG}" --json body --jq '.body' 2>/dev/null || true)
+          FILTERED_BODY=$(printf '%s\n' "${EXISTING_BODY}" | grep -viE '^[[:space:]*`_]*version_?code[[:space:]*`_]*[:=]' || true)
+          if [ -n "$(printf '%s' "${FILTERED_BODY}" | tr -d '[:space:]')" ]; then
+            {
+              printf '%s\n\n' "${FILTERED_BODY}"
+              printf 'versionCode: %s\n' "${VERSION_CODE}"
+            } > release-assets/release-body.md
+          else
+            printf 'versionCode: %s\n' "${VERSION_CODE}" > release-assets/release-body.md
+          fi
+          cat release-assets/release-body.md
+
       - name: Upload APK to GitHub Release
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ env.RELEASE_TAG }}
+          body_path: release-assets/release-body.md
           files: release-assets/${{ env.APK_NAME }}
           fail_on_unmatched_files: true
           overwrite_files: true

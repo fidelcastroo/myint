@@ -16,12 +16,17 @@ import com.myintplus.root.RootManager
 import com.myintplus.service.CoreProxyOnlyService
 import com.myintplus.service.CoreRootService
 import com.myintplus.service.CoreVpnService
+import com.myintplus.update.AppUpdateManager
 import com.myintplus.util.LogUtil
 import com.myintplus.util.Utils
 
 object LauncherManager {
 
     fun startServiceFromToggle(context: Context): Boolean {
+        if (AppUpdateManager.isMandatoryUpdateLocked()) {
+            context.toastError(R.string.update_error_blocked_vpn)
+            return false
+        }
         if (MmkvManager.getSelectServer().isNullOrEmpty()) {
             context.toast(R.string.app_tile_first_use)
             return false
@@ -59,11 +64,20 @@ object LauncherManager {
 
     /** Restarts the active daemon without starting a stopped service. */
     fun restartService(context: Context) {
+        if (AppUpdateManager.isMandatoryUpdateLocked()) {
+            stopService(context)
+            return
+        }
         MessageHelper.sendMsg2Service(context, AppConfig.MSG_STATE_RESTART, "")
     }
 
     /** Restarts the active daemon, or delegates to the caller's permission-aware start flow. */
     fun restartServiceOrStart(context: Context, startIfStopped: () -> Unit) {
+        if (AppUpdateManager.isMandatoryUpdateLocked()) {
+            stopService(context)
+            context.toastError(R.string.update_error_blocked_vpn)
+            return
+        }
         MessageHelper.sendMsg2ServiceForResult(context, AppConfig.MSG_STATE_RESTART, "") { handled ->
             if (!handled) startIfStopped()
         }
@@ -71,6 +85,10 @@ object LauncherManager {
 
     @Throws(Exception::class)
     private fun startContextService(context: Context) {
+        if (AppUpdateManager.isMandatoryUpdateLocked()) {
+            LogUtil.w(AppConfig.TAG, "LauncherManager: Mandatory update lock active, blocking start")
+            error(context.getString(R.string.update_error_blocked_vpn))
+        }
         // Note: isRunning check is removed here to avoid loading Native libraries in the UI process.
         // The check is performed in CoreServiceManager when the service starts in the daemon process.
 

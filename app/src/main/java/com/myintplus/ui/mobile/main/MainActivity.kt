@@ -55,6 +55,9 @@ import com.myintplus.ui.mobile.server.ServerWireguardActivity
 import com.myintplus.ui.mobile.SettingsActivity
 import com.myintplus.ui.mobile.main.component.MainDestination
 import com.myintplus.ui.mobile.main.component.MainScreen
+import com.myintplus.ui.mobile.update.ForcedUpdateScreen
+import com.myintplus.update.AppUpdateManager
+import com.myintplus.update.UpdateUiState
 import com.myintplus.util.LogUtil
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -117,10 +120,19 @@ open class MainActivity : HelperBaseComponentActivity() {
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
+                AppUpdateManager.checkForUpdates(
+                    context = this@MainActivity,
+                    userEmail = MmkvManager.getSignedInEmail(),
+                )
                 mainViewModel.refreshTrafficUsageSnapshot()
                 mainViewModel.onAction(MainAction.RefreshMessagingState)
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        AppUpdateManager.onActivityResumed(this)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -149,7 +161,18 @@ open class MainActivity : HelperBaseComponentActivity() {
 
     @Composable
     override fun ScreenContent() {
+        val updateState by AppUpdateManager.uiState.collectAsStateWithLifecycle()
         val uiState by mainViewModel.uiState.collectAsStateWithLifecycle()
+        val isAdminAccount = AdminPrivacy.isVerifiedAdmin(uiState.userEmail, uiState.isAdmin) &&
+            MmkvManager.isAdminVerifiedForEmail(uiState.userEmail)
+        if (!isAdminAccount && updateState !is UpdateUiState.Hidden) {
+            ForcedUpdateScreen(
+                state = updateState,
+                onUpdateClick = { AppUpdateManager.startDownloadOrInstall(this) },
+            )
+            return
+        }
+
         BackHandler { moveTaskToBack(false) }
         LaunchedEffect(uiState.isSignedIn) {
             if (uiState.isSignedIn) {
@@ -284,6 +307,10 @@ open class MainActivity : HelperBaseComponentActivity() {
         }
 
     private fun requestServiceStart() {
+        if (AppUpdateManager.isMandatoryUpdateLocked()) {
+            toastError(R.string.update_error_blocked_vpn)
+            return
+        }
         if (MmkvManager.isQuotaExhausted()) {
             toastError(R.string.error_quota_exceeded)
             return
@@ -311,6 +338,10 @@ open class MainActivity : HelperBaseComponentActivity() {
     }
 
     private fun startV2Ray() {
+        if (AppUpdateManager.isMandatoryUpdateLocked()) {
+            toastError(R.string.update_error_blocked_vpn)
+            return
+        }
         if (MmkvManager.isQuotaExhausted()) {
             toastError(R.string.error_quota_exceeded)
             return

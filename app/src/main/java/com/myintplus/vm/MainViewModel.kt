@@ -525,6 +525,7 @@ class MainViewModel(
                 initialize()
                 val totalUsed = withContext(ioDispatcher) { MmkvManager.getEffectiveTotalUsedBytes() }
                 val quotaBytes = withContext(ioDispatcher) { MmkvManager.getUserQuotaBytes() }
+                val isVerifiedAdmin = AdminPrivacy.isVerifiedAdmin(cleanEmail, verifiedAdmin)
                 _uiState.update {
                     it.copy(
                         isSignedIn = true,
@@ -534,8 +535,17 @@ class MainViewModel(
                         authError = null,
                         totalUsedBytes = totalUsed,
                         quotaBytes = quotaBytes,
-                        isAdmin = AdminPrivacy.isVerifiedAdmin(cleanEmail, verifiedAdmin),
+                        isAdmin = isVerifiedAdmin,
                         unreadMessagesCount = syncSummary.unreadCount,
+                    )
+                }
+                if (isVerifiedAdmin) {
+                    com.myintplus.update.AppUpdateManager.clearLockForVerifiedAdmin(app)
+                } else {
+                    com.myintplus.update.AppUpdateManager.checkForUpdates(
+                        context = app,
+                        userEmail = cleanEmail,
+                        force = true,
                     )
                 }
                 if (result is CloudSyncResult.Error) {
@@ -619,6 +629,7 @@ class MainViewModel(
                 CloudSyncManager.signOut()
                 MmkvManager.setUserQuotaBytes(null)
                 MmkvManager.setRemoteUsedBytes(0L)
+                com.myintplus.update.AppUpdateManager.onUserSignedOut(app)
             }
             _uiState.update {
                 it.copy(

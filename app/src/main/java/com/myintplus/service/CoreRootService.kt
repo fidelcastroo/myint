@@ -10,6 +10,7 @@ import com.myintplus.core.CoreServiceManager
 import com.myintplus.handler.AppLocaleManager
 import com.myintplus.handler.NotificationManager
 import com.myintplus.root.RootProxyManager
+import com.myintplus.update.AppUpdateManager
 import com.myintplus.util.LogUtil
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,6 +41,13 @@ class CoreRootService : Service(), ServiceControl {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         NotificationManager.ensureForeground()
+        if (intent?.action == AppUpdateManager.ACTION_STOP_FOR_MANDATORY_UPDATE ||
+            AppUpdateManager.isMandatoryUpdateLocked()
+        ) {
+            LogUtil.w(AppConfig.TAG, "StartCore-Root: Blocked by mandatory update lock")
+            stopService()
+            return START_NOT_STICKY
+        }
         LogUtil.i(AppConfig.TAG, "StartCore-Root: command received")
 
         if (CoreServiceManager.isRunning()) {
