@@ -31,10 +31,12 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -70,6 +72,10 @@ import com.myintplus.extension.moveItem
 import com.myintplus.extension.toQuotaUsageString
 import com.myintplus.handler.AdminPrivacy
 import com.myintplus.handler.SpeedTestProgress
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
+import com.myintplus.ui.mobile.compose.CircularCountryFlag
 import com.myintplus.ui.mobile.compose.IosGreen
 import com.myintplus.ui.mobile.compose.IosRed
 import com.myintplus.ui.mobile.compose.LocalMyintThemeStyle
@@ -94,6 +100,9 @@ internal data class ServerRowUiModel(
     val isPublicServer: Boolean = false,
     val isUpdatedBadge: Boolean = false,
     val expiresDateFormatted: String = "",
+    val countryCode: String? = null,
+    val duplicateIndexBadge: Int? = null,
+    val isFavorite: Boolean = false,
 )
 
 @Immutable
@@ -105,6 +114,7 @@ internal data class ServerGroupUiState(
     fun canReorder(groupId: String, searchQuery: String): Boolean =
         groupId.isNotEmpty() &&
             groupId != AppConfig.PUBLIC_SERVERS_GROUP_ID &&
+            groupId != AppConfig.FAVORITE_SERVERS_GROUP_ID &&
             searchQuery.isEmpty() &&
             !isFiltered
 
@@ -122,6 +132,8 @@ internal data class ServerGroupUiState(
 
 internal fun buildServerRowUiModel(
     server: ServersCache,
+    duplicateIndexBadge: Int? = null,
+    isFavorite: Boolean = false,
 ): ServerRowUiModel {
     val profile = server.profile
     val safeRemarks = AdminPrivacy.maskSensitiveText(profile.remarks).ifBlank { profile.remarks }
@@ -140,6 +152,9 @@ internal fun buildServerRowUiModel(
         isPublicServer = isPublic,
         isUpdatedBadge = profile.isUpdatedBadge,
         expiresDateFormatted = expiresDateFormatted,
+        countryCode = profile.countryCode,
+        duplicateIndexBadge = duplicateIndexBadge,
+        isFavorite = isFavorite,
     )
 }
 
@@ -163,6 +178,8 @@ fun GroupPagerPage(
     onMoreServer: (String, ProfileItem) -> Unit,
     onRemoveServer: (String, String) -> Unit,
     onRequestRenewal: (String, String) -> Unit = { _, _ -> },
+    onToggleFavorite: (ProfileItem) -> Unit = {},
+    onBackToPersonal: () -> Unit = {},
     contentPadding: PaddingValues
 ) {
     val groupStateFlow = remember(groupId) {
@@ -179,6 +196,8 @@ fun GroupPagerPage(
         onMoreServer,
         onRemoveServer,
         onRequestRenewal,
+        onToggleFavorite,
+        onBackToPersonal,
     ) {
         ServerRowActions(
             select = onSelectServer,
@@ -188,6 +207,8 @@ fun GroupPagerPage(
             more = onMoreServer,
             remove = onRemoveServer,
             requestRenewal = onRequestRenewal,
+            toggleFavorite = onToggleFavorite,
+            backToPersonal = onBackToPersonal,
         )
     }
 
@@ -218,6 +239,8 @@ private class ServerRowActions(
     val more: (String, ProfileItem) -> Unit,
     val remove: (String, String) -> Unit,
     val requestRenewal: (String, String) -> Unit,
+    val toggleFavorite: (ProfileItem) -> Unit = {},
+    val backToPersonal: () -> Unit = {},
 )
 
 private fun cardItemShape(index: Int, totalCount: Int): Shape = when {
@@ -301,7 +324,15 @@ private fun ServerListPage(
                     )
                 }
             }
-            if (rows.isEmpty() && isPublicTab) {
+            if (rows.isEmpty() && groupId == AppConfig.FAVORITE_SERVERS_GROUP_ID) {
+                item(
+                    span = { GridItemSpan(maxLineSpan) },
+                    key = "favorite_servers_empty",
+                    contentType = "favorite_empty"
+                ) {
+                    FavoriteServersEmptyCard(onBackToPersonal = actions.backToPersonal)
+                }
+            } else if (rows.isEmpty() && isPublicTab) {
                 item(
                     span = { GridItemSpan(maxLineSpan) },
                     key = "public_servers_empty",
@@ -396,6 +427,15 @@ private fun ServerListPage(
                         PublicServersEmptyCard()
                     }
                 }
+            } else if (rows.isEmpty() && groupId == AppConfig.FAVORITE_SERVERS_GROUP_ID) {
+                item(
+                    key = "favorite_servers_empty",
+                    contentType = "favorite_empty"
+                ) {
+                    Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                        FavoriteServersEmptyCard(onBackToPersonal = actions.backToPersonal)
+                    }
+                }
             } else {
                 itemsIndexed(
                     items = rows,
@@ -472,6 +512,138 @@ private fun ServerListPage(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun FavoriteServersEmptyCard(onBackToPersonal: () -> Unit) {
+    val themeStyle = LocalMyintThemeStyle.current
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("favorite_servers_empty"),
+        shape = RoundedCornerShape(16.dp),
+        color = themeStyle.cardBackground,
+        border = if (themeStyle.isThemed) BorderStroke(1.dp, themeStyle.cardBorder) else null,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_star_outline_24dp),
+                contentDescription = null,
+                tint = Color(0xFFF5B731),
+                modifier = Modifier.size(34.dp),
+            )
+            Text(
+                text = stringResource(R.string.favorites_empty_title),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = stringResource(R.string.favorites_empty_subtitle),
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(
+                onClick = onBackToPersonal,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("favorites_back_personal_button"),
+            ) {
+                Text(text = stringResource(R.string.favorites_empty_action))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ServerLeadingFlagOrIcon(
+    countryCode: String?,
+    modifier: Modifier = Modifier,
+) {
+    if (!countryCode.isNullOrBlank()) {
+        CircularCountryFlag(
+            countryCode = countryCode,
+            size = 40.dp,
+            modifier = modifier,
+        )
+    } else {
+        Box(
+            modifier = modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(Color(0xFF262A34))
+                .border(0.8.dp, Color.White.copy(alpha = 0.08f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_myint_logo),
+                contentDescription = null,
+                modifier = Modifier.size(22.dp),
+                tint = Color.White.copy(alpha = 0.85f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun DuplicateNumberBadge(
+    number: Int,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .defaultMinSize(minWidth = 22.dp, minHeight = 20.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(Color(0xFF22252E))
+            .border(0.9.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(6.dp))
+            .padding(horizontal = 5.dp, vertical = 1.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = number.toString(),
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Color(0xFFD5D8E2),
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun FavoriteStarButton(
+    isFavorite: Boolean,
+    guid: String,
+    onClick: () -> Unit,
+) {
+    val gold = Color(0xFFF5B731)
+    val inactiveGray = Color(0xFF6E737D)
+    Box(
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .size(30.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick)
+            .testTag("server_favorite_${guid}"),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(
+                if (isFavorite) R.drawable.ic_star_filled_24dp
+                else R.drawable.ic_star_outline_24dp
+            ),
+            contentDescription = stringResource(
+                if (isFavorite) R.string.acc_favorite_remove
+                else R.string.acc_favorite_add
+            ),
+            tint = if (isFavorite) gold else inactiveGray,
+            modifier = Modifier.size(19.dp),
+        )
     }
 }
 
@@ -623,20 +795,42 @@ private fun ServerListItem(
                 )
             }
 
+            ServerLeadingFlagOrIcon(
+                countryCode = row.countryCode,
+                modifier = Modifier.padding(end = 12.dp),
+            )
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.Center
             ) {
                 if (row.isPublicServer) {
-                    Text(
-                        text = row.remarks,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (isExpired) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                        style = MaterialTheme.typography.bodyLarge.copy(lineBreak = LineBreak.Paragraph),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Text(
+                            text = row.remarks,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isExpired) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.bodyLarge.copy(lineBreak = LineBreak.Paragraph),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (row.duplicateIndexBadge != null) {
+                            DuplicateNumberBadge(
+                                number = row.duplicateIndexBadge,
+                                modifier = Modifier.testTag("server_dup_badge_${row.guid}"),
+                            )
+                        }
+                        FavoriteStarButton(
+                            isFavorite = row.isFavorite,
+                            guid = row.guid,
+                            onClick = { actions.toggleFavorite(row.profile) },
+                        )
+                    }
                     Spacer(modifier = Modifier.height(5.dp))
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
@@ -678,7 +872,7 @@ private fun ServerListItem(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Text(
                             text = row.remarks,
@@ -689,6 +883,17 @@ private fun ServerListItem(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (row.duplicateIndexBadge != null) {
+                            DuplicateNumberBadge(
+                                number = row.duplicateIndexBadge,
+                                modifier = Modifier.testTag("server_dup_badge_${row.guid}"),
+                            )
+                        }
+                        FavoriteStarButton(
+                            isFavorite = row.isFavorite,
+                            guid = row.guid,
+                            onClick = { actions.toggleFavorite(row.profile) },
                         )
                         if (durationInfo != null) {
                             val badgeBg = if (durationInfo.isExpired) {

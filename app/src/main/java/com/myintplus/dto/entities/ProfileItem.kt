@@ -85,6 +85,7 @@ data class ProfileItem(
 
     var browserDialerMode: String? = null,
     var managedServerId: String? = null,
+    var countryCode: String? = null,
     var expiresAtMillis: Long? = null,
     var isManagedServer: Boolean = false,
     var isPublicServer: Boolean = false,
@@ -136,6 +137,7 @@ data class ProfileItem(
             remarks = "",
             description = null,
             managedServerId = null,
+            countryCode = null,
             expiresAtMillis = null,
             isManagedServer = false,
             isPublicServer = false,

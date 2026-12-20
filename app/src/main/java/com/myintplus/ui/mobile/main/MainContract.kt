@@ -42,6 +42,7 @@ data class MainUiState(
     val speedTest: SpeedTestProgress = SpeedTestProgress(),
     val isAdmin: Boolean = false,
     val unreadMessagesCount: Int = 0,
+    val isScanningFastestServer: Boolean = false,
 )
 
 /**
@@ -74,6 +75,10 @@ sealed interface MainAction {
     data class RequestServerRenewal(val guid: String, val serverName: String) : MainAction
     data object RefreshMessagingState : MainAction
     data object ToggleSpeedTest : MainAction
+    data class ToggleFavoriteServer(val profile: ProfileItem) : MainAction
+    data class SelectFastestServer(val fallbackGuid: String) : MainAction
+    data object CancelFastestServerScan : MainAction
+    data class UpdateDisplayName(val newDisplayName: String) : MainAction
     data object SignOut : MainAction
     data object Exit : MainAction
 }

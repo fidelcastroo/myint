@@ -1177,6 +1177,7 @@ object MmkvManager {
         AppConfig.PREF_SUPABASE_REFRESH_TOKEN,
         AppConfig.PREF_SUPABASE_TOKEN_EXPIRES_AT,
         AppConfig.PREF_VPN_SHOULD_STAY_CONNECTED,
+        AppConfig.PREF_USER_MANUALLY_DISCONNECTED,
         AppConfig.PREF_BATTERY_PROMPT_SHOWN,
         AppConfig.PREF_NOTIFICATION_PROMPT_SHOWN,
         AppConfig.PREF_IS_ADMIN_VERIFIED,
@@ -1276,11 +1277,55 @@ object MmkvManager {
         AppConfig.PREF_ALLOW_LAN,
         AppConfig.PREF_SOCKS_KEEP_ALIVE_WAKELOCK,
         AppConfig.PREF_TCP_FAST_OPEN,
+        AppConfig.PREF_AUTO_RECONNECT,
     )
 
     private val CLOUD_STRING_SET_KEYS = listOf(
         AppConfig.PREF_PER_APP_PROXY_SET,
+        AppConfig.PREF_FAVORITE_SERVER_KEYS,
     )
+
+    private val _favoriteServerKeys = kotlinx.coroutines.flow.MutableStateFlow<Set<String>>(emptySet())
+    val favoriteServerKeys: kotlinx.coroutines.flow.StateFlow<Set<String>> = _favoriteServerKeys
+
+    fun refreshFavoriteServerKeys(): Set<String> {
+        val keys = runCatching {
+            decodeStringSet(AppConfig.PREF_FAVORITE_SERVER_KEYS)
+        }.getOrDefault(emptySet())
+        _favoriteServerKeys.value = keys
+        return keys
+    }
+
+    fun getFavoriteServerKeys(): Set<String> {
+        val stored = decodeStringSet(AppConfig.PREF_FAVORITE_SERVER_KEYS)
+        if (_favoriteServerKeys.value != stored) {
+            _favoriteServerKeys.value = stored
+        }
+        return stored
+    }
+
+    fun toggleFavoriteServerKey(key: String): Boolean {
+        val clean = key.trim()
+        if (clean.isEmpty()) return false
+        val current = getFavoriteServerKeys().toMutableSet()
+        val nowFav = if (clean in current) {
+            current.remove(clean)
+            false
+        } else {
+            current.add(clean)
+            true
+        }
+        encodeStringSet(AppConfig.PREF_FAVORITE_SERVER_KEYS, current)
+        settingsStorage.sync()
+        _favoriteServerKeys.value = current.toSet()
+        CloudSyncManager.scheduleAutoBackup()
+        return nowFav
+    }
+
+    fun setFavoriteServerKeysFromCloud(keys: Set<String>) {
+        encodeStringSet(AppConfig.PREF_FAVORITE_SERVER_KEYS, keys)
+        _favoriteServerKeys.value = keys.toSet()
+    }
 
     fun isSignedIn(): Boolean = !getSignedInEmail().isNullOrBlank()
 
@@ -1301,10 +1346,13 @@ object MmkvManager {
             settingsStorage.remove(AppConfig.PREF_IS_ADMIN_VERIFIED)
             settingsStorage.remove(AppConfig.PREF_ADMIN_VERIFIED_HASH)
         }
-        val resolvedName = displayName?.trim()?.takeIf { it.isNotEmpty() }
-            ?: cleanEmail.substringBefore('@')
+        val resolvedName = AdminPrivacy.resolveRealDisplayName(displayName, cleanEmail)
         settingsStorage.encode(AppConfig.PREF_AUTH_EMAIL, cleanEmail)
-        settingsStorage.encode(AppConfig.PREF_AUTH_NAME, resolvedName)
+        if (resolvedName.isNotEmpty()) {
+            settingsStorage.encode(AppConfig.PREF_AUTH_NAME, resolvedName)
+        } else {
+            settingsStorage.remove(AppConfig.PREF_AUTH_NAME)
+        }
         settingsStorage.sync()
     }
 

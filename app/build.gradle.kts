@@ -29,8 +29,8 @@ android {
         applicationId = "com.myintplus"
         minSdk = 24
         targetSdk = 36
-        versionCode = envVersionCode ?: 247
-        versionName = envVersionName ?: "2.4.7"
+        versionCode = envVersionCode ?: 250
+        versionName = envVersionName ?: "2.5.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")

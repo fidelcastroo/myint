@@ -26,6 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -51,6 +52,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -70,6 +72,9 @@ import com.myintplus.dto.RenewalRequestItem
 import com.myintplus.extension.toQuotaPlanGbString
 import com.myintplus.extension.toQuotaUsageString
 import com.myintplus.handler.AdminPrivacy
+import com.myintplus.handler.ServerListOrganizer
+import com.myintplus.ui.mobile.compose.CircularCountryFlag
+import com.myintplus.ui.mobile.compose.CountryFlagSelectorField
 import com.myintplus.ui.mobile.compose.IosBlue
 import com.myintplus.ui.mobile.compose.IosCardElevatedDark
 import com.myintplus.ui.mobile.compose.IosGray
@@ -112,9 +117,10 @@ internal fun AdminRequestsTab(
         } else {
             items(renewals, key = { "ren_${it.id}" }, contentType = { "renewal" }) { req ->
                 val normEmail = AdminPrivacy.normalizeEmail(req.userEmail)
-                val displayName = req.userName.ifBlank {
-                    usersByEmail[normEmail]?.displayName.orEmpty()
-                }.ifBlank { normEmail.substringBefore('@').ifBlank { "Kullanıcı" } }
+                val displayName = AdminPrivacy.resolveRealDisplayName(
+                    req.userName.ifBlank { usersByEmail[normEmail]?.displayName },
+                    normEmail
+                ).ifBlank { normEmail.ifBlank { "Kullanıcı" } }
 
                 val statusColor = when (req.status.lowercase()) {
                     "approved" -> IosGreen
@@ -226,9 +232,10 @@ internal fun AdminRequestsTab(
         } else {
             items(userMessages, key = { "umsg_${it.id}" }, contentType = { "user_message" }) { msg ->
                 val normEmail = AdminPrivacy.normalizeEmail(msg.userEmail)
-                val displayName = msg.userName.ifBlank {
-                    usersByEmail[normEmail]?.displayName.orEmpty()
-                }.ifBlank { normEmail.substringBefore('@').ifBlank { "Kullanıcı" } }
+                val displayName = AdminPrivacy.resolveRealDisplayName(
+                    msg.userName.ifBlank { usersByEmail[normEmail]?.displayName },
+                    normEmail
+                ).ifBlank { normEmail.ifBlank { "Kullanıcı" } }
 
                 AdminCard {
                     Row(
@@ -534,9 +541,8 @@ internal fun AdminMembersTab(
                         }
                     }
                 }
-                val displayName = member.displayName.trim()
+                val displayName = AdminPrivacy.resolveRealDisplayName(member.displayName, normEmail)
                 val showSeparateDisplayName = displayName.isNotBlank() &&
-                    !displayName.equals(normEmail.substringBefore('@'), ignoreCase = true) &&
                     !displayName.equals(normEmail, ignoreCase = true)
 
                 AdminCard {
@@ -741,6 +747,7 @@ internal fun AdminServersTab(
     resendingServerIds: Set<String> = emptySet(),
     onBindClick: (ManagedServerItem) -> Unit,
     onRenameClick: (ManagedServerItem) -> Unit,
+    onBulkEditClick: () -> Unit = {},
     onExtendClick: (ManagedServerItem) -> Unit,
     onResendClick: (ManagedServerItem) -> Unit = {},
     onShowUsersClick: (ManagedServerItem) -> Unit = {},
@@ -748,8 +755,11 @@ internal fun AdminServersTab(
     onResetExpiredClick: (Int) -> Unit,
 ) {
     val now = System.currentTimeMillis()
-    val expiredCount = remember(servers, now) {
-        servers.count { it.expiresAtMillis in 1L..now }
+    val sortedServers = remember(servers) {
+        ServerListOrganizer.sortManagedServers(servers)
+    }
+    val expiredCount = remember(sortedServers, now) {
+        sortedServers.count { it.expiresAtMillis in 1L..now }
     }
 
     LazyColumn(
@@ -758,35 +768,72 @@ internal fun AdminServersTab(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item(key = "reset_expired_header") {
-            OutlinedButton(
-                onClick = { onResetExpiredClick(expiredCount) },
-                enabled = expiredCount > 0,
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(
-                    1.dp,
-                    if (expiredCount > 0) IosRed.copy(alpha = 0.65f) else IosSeparatorDark
-                ),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("admin_reset_expired_button")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    text = stringResource(R.string.admin_action_reset_expired_count, expiredCount),
-                    color = if (expiredCount > 0) IosRed else IosGray,
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
+                OutlinedButton(
+                    onClick = onBulkEditClick,
+                    enabled = sortedServers.isNotEmpty(),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(
+                        1.dp,
+                        if (sortedServers.isNotEmpty()) MaterialTheme.colorScheme.primary.copy(alpha = 0.65f) else IosSeparatorDark
+                    ),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("admin_bulk_edit_button")
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_edit_24dp),
+                        contentDescription = null,
+                        tint = if (sortedServers.isNotEmpty()) MaterialTheme.colorScheme.primary else IosGray,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.size(6.dp))
+                    Text(
+                        text = stringResource(R.string.admin_action_bulk_edit),
+                        color = if (sortedServers.isNotEmpty()) MaterialTheme.colorScheme.primary else IosGray,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                OutlinedButton(
+                    onClick = { onResetExpiredClick(expiredCount) },
+                    enabled = expiredCount > 0,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(
+                        1.dp,
+                        if (expiredCount > 0) IosRed.copy(alpha = 0.65f) else IosSeparatorDark
+                    ),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("admin_reset_expired_button")
+                ) {
+                    Text(
+                        text = stringResource(R.string.admin_action_reset_expired_count, expiredCount),
+                        color = if (expiredCount > 0) IosRed else IosGray,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
 
-        if (servers.isEmpty()) {
+        if (sortedServers.isEmpty()) {
             item(key = "empty_servers") {
                 AdminEmptyHint(stringResource(R.string.admin_empty_servers))
             }
         } else {
-            items(servers, key = { it.id }, contentType = { "managed_server" }) { server ->
+            items(sortedServers, key = { it.id }, contentType = { "managed_server" }) { server ->
                 val remaining = MessagingFormatter.formatRemainingDuration(server.expiresAtMillis)
                 val isPublicSrv = server.isPublic ||
                     server.targetEmail.equals(AppConfig.PUBLIC_SERVER_TARGET_EMAIL, ignoreCase = true)
@@ -799,8 +846,14 @@ internal fun AdminServersTab(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        if (!server.countryCode.isNullOrBlank()) {
+                            CircularCountryFlag(
+                                countryCode = server.countryCode,
+                                size = 30.dp,
+                            )
+                        }
                         Text(
                             text = server.serverName,
                             color = Color.White,
@@ -826,6 +879,21 @@ internal fun AdminServersTab(
                             StatusPill(
                                 label = remaining.formattedLabel,
                                 color = if (remaining.isExpired) IosRed else IosGreen
+                            )
+                        }
+                        val editDesc = stringResource(R.string.admin_action_edit_server)
+                        IconButton(
+                            onClick = { onRenameClick(server) },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .semantics { contentDescription = editDesc }
+                                .testTag("admin_edit_server_${server.id}")
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_edit_24dp),
+                                contentDescription = null,
+                                tint = IosGray,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
@@ -901,7 +969,7 @@ internal fun AdminServersTab(
                                 .defaultMinSize(minHeight = 44.dp)
                         ) {
                             Text(
-                                text = stringResource(R.string.admin_action_rename),
+                                text = stringResource(R.string.admin_action_edit_server),
                                 color = Color.White,
                                 fontSize = 12.sp,
                                 maxLines = 1
@@ -986,6 +1054,7 @@ internal data class AssignCardDraft(
     val rawUri: String = "",
     val customName: String = "",
     val nameManuallyEdited: Boolean = false,
+    val countryCode: String? = null,
 )
 
 internal fun applyUriInputToDrafts(
@@ -1243,6 +1312,15 @@ internal fun AdminAssignServerTab(
                     label = stringResource(R.string.admin_assign_name_label),
                     placeholder = stringResource(R.string.admin_assign_name_placeholder)
                 )
+
+                CountryFlagSelectorField(
+                    selectedCountryCode = draft.countryCode,
+                    onCountrySelected = { code ->
+                        if (index in drafts.indices) {
+                            drafts[index] = drafts[index].copy(countryCode = code)
+                        }
+                    },
+                )
             }
         }
 
@@ -1277,6 +1355,7 @@ internal fun AdminAssignServerTab(
                             rawUri = item.rawUri.trim(),
                             serverName = item.customName.trim().takeIf { it.isNotEmpty() },
                             sortOrder = idx,
+                            countryCode = item.countryCode,
                         )
                     }
                 onAssignBatch(

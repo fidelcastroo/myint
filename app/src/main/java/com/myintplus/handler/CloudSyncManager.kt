@@ -176,7 +176,10 @@ object CloudSyncManager {
                         return@withLock CloudSyncResult.NoRemoteBackup
                     }
 
-                    MmkvManager.restoreCloudBackupSnapshot(payload)
+                    SupabaseMessagingManager.withServerSyncLock {
+                        MmkvManager.restoreCloudBackupSnapshot(payload)
+                    }
+                    MmkvManager.refreshFavoriteServerKeys()
                     SettingsManager.initApp(context.applicationContext)
                     AppIconManager.syncFromCloud(context.applicationContext)
                     com.myintplus.ui.mobile.compose.ThemeEngine.syncFromCloud()

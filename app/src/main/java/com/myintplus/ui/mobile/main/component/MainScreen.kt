@@ -72,6 +72,7 @@ fun MainScreen(
     }
 
     var shareTarget by remember { mutableStateOf<Triple<String, ProfileItem, String>?>(null) }
+    var fastestChoiceTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     val removeServer: (String, String) -> Unit = { guid, profileName ->
         if (confirmRemove) {
             showRemoveConfirm = ServerDeleteTarget(guid, profileName)
@@ -121,6 +122,20 @@ fun MainScreen(
         )
     }
 
+    fastestChoiceTarget?.let { (targetGuid, targetName) ->
+        FastestServerChoiceDialog(
+            serverName = targetName,
+            onSelectFastest = {
+                fastestChoiceTarget = null
+                onAction(MainAction.SelectFastestServer(targetGuid))
+            },
+            onSelectThis = {
+                fastestChoiceTarget = null
+                onAction(MainAction.SelectServer(targetGuid))
+            },
+            onDismiss = { fastestChoiceTarget = null },
+        )
+    }
     if (shareTarget != null) {
         val (guid, profile, groupId) = shareTarget!!
         ShareMethodDialog(
@@ -147,6 +162,9 @@ fun MainScreen(
                 onSignOut = {
                     scope.launch { drawerState.close() }
                     onAction(MainAction.SignOut)
+                },
+                onUpdateDisplayName = { newName ->
+                    onAction(MainAction.UpdateDisplayName(newName))
                 },
                 onNavigate = { route ->
                     scope.launch { drawerState.close() }
@@ -230,6 +248,10 @@ fun MainScreen(
                             )
                         }
 
+                        FastestServerScanningBanner(
+                            visible = uiState.isScanningFastestServer,
+                            onCancel = { onAction(MainAction.CancelFastestServerScan) },
+                        )
                         HorizontalPager(
                             state = pagerState,
                             modifier = Modifier.fillMaxSize(),
@@ -249,7 +271,26 @@ fun MainScreen(
                                 searchQuery = searchQuery,
                                 speedTestState = uiState.speedTest,
                                 onToggleSpeedTest = { onAction(MainAction.ToggleSpeedTest) },
-                                onSelectServer = { guid -> onAction(MainAction.SelectServer(guid)) },
+                                onSelectServer = { guid ->
+                                    val profile = com.myintplus.handler.MmkvManager.decodeServerConfig(guid)
+                                    val serverName = profile?.remarks?.takeIf { it.isNotBlank() } ?: "Sunucu"
+                                    val isExpired = profile?.isExpired() == true
+                                    if (isExpired) {
+                                        onAction(MainAction.SelectServer(guid))
+                                    } else {
+                                        fastestChoiceTarget = guid to serverName
+                                    }
+                                },
+                                onToggleFavorite = { profile ->
+                                    onAction(MainAction.ToggleFavoriteServer(profile))
+                                },
+                                onBackToPersonal = {
+                                    val personalIdx = groups.indexOfFirst { it.id == com.myintplus.AppConfig.DEFAULT_SUBSCRIPTION_ID }
+                                        .takeIf { it >= 0 } ?: 0
+                                    scope.launch {
+                                        pagerState.navigateToPageOptimized(personalIdx, animateAdjacentPage = true)
+                                    }
+                                },
                                 onConnectServer = { guid -> onAction(MainAction.ConnectServer(guid)) },
                                 onEditServer = { guid, profile -> onAction(MainAction.EditServer(guid, profile)) },
                                 onShareServer = { guid, profile ->

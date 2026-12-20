@@ -22,7 +22,10 @@ import com.myintplus.dto.UserQuotaStatus
 import com.myintplus.dto.entities.ProfileItem
 import com.myintplus.helper.MessageNotificationHelper
 import com.myintplus.util.JsonUtil
+import com.myintplus.util.CountryCatalog
 import com.myintplus.util.LogUtil
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import com.myintplus.util.NetworkClientProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -58,6 +61,9 @@ private data class JsonArrayFetchResult(
 )
 
 object SupabaseMessagingManager {
+    private val serverSyncMutex = Mutex()
+
+    suspend fun <T> withServerSyncLock(block: suspend () -> T): T = serverSyncMutex.withLock { block() }
     private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
     private const val USER_SYNC_THROTTLE_MS = 25_000L
 
@@ -212,9 +218,9 @@ object SupabaseMessagingManager {
             return AdminPrivacy.SENDER_ADMIN
         }
         val stored = MmkvManager.getSignedInDisplayName()?.trim().orEmpty()
-        return stored
+        val realStored = AdminPrivacy.resolveRealDisplayName(stored, normalized)
             .takeIf { it.isNotEmpty() && !AdminPrivacy.containsAdminEmail(it) }
-            ?: normalized.substringBefore('@').ifBlank { "Kullanıcı" }
+        return realStored.orEmpty()
     }
 
     suspend fun verifyIsAdminRpc(email: String?): Boolean = withContext(Dispatchers.IO) {
@@ -281,15 +287,14 @@ object SupabaseMessagingManager {
             val remoteDisplayName = existingRow?.strOrNull("display_name")
 
             var displayName = resolvedDisplayNameForUser(cleanEmail)
-            val fallbackPrefix = cleanEmail.substringBefore('@')
+            val realRemoteName = AdminPrivacy.resolveRealDisplayName(remoteDisplayName, cleanEmail)
             if (!AdminPrivacy.isOwnAdminEmail(cleanEmail) &&
-                !remoteDisplayName.isNullOrBlank() &&
-                !AdminPrivacy.containsAdminEmail(remoteDisplayName) &&
-                displayName.equals(fallbackPrefix, ignoreCase = true) &&
-                !remoteDisplayName.equals(fallbackPrefix, ignoreCase = true)
+                realRemoteName.isNotEmpty() &&
+                !AdminPrivacy.containsAdminEmail(realRemoteName) &&
+                displayName.isEmpty()
             ) {
-                displayName = remoteDisplayName
-                MmkvManager.setSignedInAccount(cleanEmail, remoteDisplayName)
+                displayName = realRemoteName
+                MmkvManager.setSignedInAccount(cleanEmail, realRemoteName)
             }
 
             val usedBytes = MmkvManager.getEffectiveTotalUsedBytes().coerceAtLeast(0L)
@@ -382,32 +387,32 @@ object SupabaseMessagingManager {
         var updatedSelectedConnection = false
         var removedSelectedServer = false
 
-        if (!messages.isNullOrEmpty()) {
-            if (importAssignedServerLinks(messages, managedServers)) {
-                serversChanged = true
-            }
-        }
-
-        if (managedServers != null) {
-            val applyResult = applyManagedServersToStorage(managedServers)
-            if (applyResult.changed) {
-                serversChanged = true
-            }
-            updatedSelectedConnection = applyResult.updatedSelectedConnection
-            removedSelectedServer = applyResult.removedSelectedServer
-        }
-
         val publicServers = combinedFetch.publicServers
-        if (publicServers != null) {
-            val publicResult = applyPublicServersToStorage(publicServers)
-            if (publicResult.changed) {
-                serversChanged = true
+        serverSyncMutex.withLock {
+            if (!messages.isNullOrEmpty()) {
+                if (importAssignedServerLinks(messages, managedServers)) {
+                    serversChanged = true
+                }
             }
-            if (publicResult.updatedSelectedConnection) {
-                updatedSelectedConnection = true
+            if (managedServers != null) {
+                val applyResult = applyManagedServersToStorage(managedServers)
+                if (applyResult.changed) {
+                    serversChanged = true
+                }
+                updatedSelectedConnection = applyResult.updatedSelectedConnection
+                removedSelectedServer = applyResult.removedSelectedServer
             }
-            if (publicResult.removedSelectedServer) {
-                removedSelectedServer = true
+            if (publicServers != null) {
+                val publicResult = applyPublicServersToStorage(publicServers)
+                if (publicResult.changed) {
+                    serversChanged = true
+                }
+                if (publicResult.updatedSelectedConnection) {
+                    updatedSelectedConnection = true
+                }
+                if (publicResult.removedSelectedServer) {
+                    removedSelectedServer = true
+                }
             }
         }
 
@@ -456,7 +461,7 @@ object SupabaseMessagingManager {
         val combinedFetch = fetchUserAndPublicServersWithErrors(userEmail = null)
         val publicServers = combinedFetch.publicServers
             ?: return@withContext MessageSyncSummary(syncError = combinedFetch.errorMessage)
-        val applyResult = applyPublicServersToStorage(publicServers)
+        val applyResult = serverSyncMutex.withLock { applyPublicServersToStorage(publicServers) }
         MessageSyncSummary(
             serversChanged = applyResult.changed,
             updatedSelectedConnection = applyResult.updatedSelectedConnection,
@@ -524,6 +529,7 @@ object SupabaseMessagingManager {
                             ?: fragmentName
                             ?: profile.remarks,
                         managedServerId = matchedManaged?.id ?: profile.managedServerId,
+                        countryCode = CountryCatalog.normalizeCode(matchedManaged?.countryCode) ?: profile.countryCode,
                         expiresAtMillis = matchedManaged?.expiresAtMillis?.takeIf { it > 0L } ?: profile.expiresAtMillis,
                         isManagedServer = matchedManaged != null || profile.isManagedServer,
                         isUpdatedBadge = matchedManaged?.isUpdatedBadge ?: false,
@@ -562,39 +568,8 @@ object SupabaseMessagingManager {
     private fun ProfileItem.connectionIdentityOrNull(): ProfileItem? =
         if (!server.isNullOrBlank()) duplicateIdentity() else null
 
-    internal fun deduplicateManagedServers(items: List<ManagedServerItem>): List<ManagedServerItem> {
-        if (items.size <= 1) return items
-        val byId = linkedMapOf<String, ManagedServerItem>()
-        val noIdItems = mutableListOf<ManagedServerItem>()
-        items.forEach { item ->
-            val cleanId = item.id.trim()
-            if (cleanId.isEmpty()) {
-                noIdItems += item
-            } else {
-                val existing = byId[cleanId]
-                if (existing == null || item.updatedAtMillis > existing.updatedAtMillis) {
-                    byId[cleanId] = item
-                }
-            }
-        }
-
-        val byLogicalKey = linkedMapOf<String, ManagedServerItem>()
-        (byId.values + noIdItems).forEach { item ->
-            val isPub = item.isPublic || item.targetEmail.equals(AppConfig.PUBLIC_SERVER_TARGET_EMAIL, ignoreCase = true)
-            val normEmail = if (isPub) AppConfig.PUBLIC_SERVER_TARGET_EMAIL else AdminPrivacy.normalizeEmail(item.targetEmail)
-            val normUri = item.vlessUri.trim()
-            val logicalKey = if (normUri.isNotEmpty()) {
-                "$normEmail|$isPub|$normUri"
-            } else {
-                "$normEmail|$isPub|name:${item.serverName.trim().lowercase()}"
-            }
-            val existing = byLogicalKey[logicalKey]
-            if (existing == null || item.updatedAtMillis > existing.updatedAtMillis) {
-                byLogicalKey[logicalKey] = item
-            }
-        }
-        return byLogicalKey.values.toList()
-    }
+    internal fun deduplicateManagedServers(items: List<ManagedServerItem>): List<ManagedServerItem> =
+        ServerListOrganizer.deduplicateManagedByCanonicalUri(items)
 
     private fun applyManagedServersToStorage(managedServers: List<ManagedServerItem>): ManagedApplyResult {
         val personalRemote = deduplicateManagedServers(
@@ -648,6 +623,7 @@ object SupabaseMessagingManager {
             val newProfile = parsed.copy(
                 remarks = safeName,
                 managedServerId = remote.id,
+                countryCode = CountryCatalog.normalizeCode(remote.countryCode),
                 expiresAtMillis = remote.expiresAtMillis.takeIf { it > 0L },
                 isManagedServer = true,
                 isPublicServer = false,
@@ -718,6 +694,7 @@ object SupabaseMessagingManager {
                 subscriptionId = AppConfig.PUBLIC_SERVERS_GROUP_ID,
                 remarks = safeName,
                 managedServerId = remote.id,
+                countryCode = CountryCatalog.normalizeCode(remote.countryCode),
                 expiresAtMillis = remote.expiresAtMillis.takeIf { it > 0L },
                 isManagedServer = true,
                 isPublicServer = true,
@@ -926,6 +903,7 @@ object SupabaseMessagingManager {
                     remarks = sanitizedName,
                     description = parsedRemote.description ?: profile.description,
                     managedServerId = remote.id,
+                    countryCode = CountryCatalog.normalizeCode(remote.countryCode),
                     expiresAtMillis = remoteExpiry,
                     isManagedServer = true,
                     isPublicServer = isPublic,
@@ -940,6 +918,7 @@ object SupabaseMessagingManager {
             subscriptionId = targetSubId,
             remarks = sanitizedName,
             managedServerId = remote.id,
+            countryCode = CountryCatalog.normalizeCode(remote.countryCode),
             expiresAtMillis = remoteExpiry,
             isManagedServer = true,
             isPublicServer = isPublic,
@@ -1000,7 +979,7 @@ object SupabaseMessagingManager {
                 "Herkese Açık"
             } else {
                 displayNameByEmail[targetEmail]?.takeIf { it.isNotBlank() }
-                    ?: targetEmail.substringBefore('@').ifBlank { "Kullanıcı" }
+                    ?: ""
             }
             val safeServer = AdminPrivacy.maskSensitiveText(srv.serverName).ifBlank { "Sunucu" }
             val expiredDateText = MessagingFormatter.formatTurkishDateTime(srv.expiresAtMillis)
@@ -1407,7 +1386,6 @@ object SupabaseMessagingManager {
                 .orEmpty()
             val displayName = o.str("display_name")
                 .let { AdminPrivacy.maskDisplayName(it, email) }
-                .ifBlank { email.substringBefore('@') }
             val dl = o.longVal("bytes_downloaded", 0L).coerceAtLeast(0L)
             val ul = o.longVal("bytes_uploaded", 0L).coerceAtLeast(0L)
             val totalUsed = maxOf(
@@ -1461,8 +1439,8 @@ object SupabaseMessagingManager {
             byEmail[normEmail] = AppUserItem(
                 id = existing?.id?.ifBlank { null } ?: user.id.ifBlank { normEmail },
                 email = normEmail,
-                displayName = user.displayName.ifBlank { existing?.displayName.orEmpty() }
-                    .ifBlank { normEmail.substringBefore('@') },
+                displayName = AdminPrivacy.resolveRealDisplayName(user.displayName, normEmail)
+                    .ifBlank { AdminPrivacy.resolveRealDisplayName(existing?.displayName, normEmail) },
                 isRegistered = true,
                 serverNames = mergedServers,
                 usedBytes = maxOf(existing?.usedBytes ?: 0L, user.usedBytes.coerceAtLeast(0L)),
@@ -1492,7 +1470,7 @@ object SupabaseMessagingManager {
                 byEmail[normEmail] = AppUserItem(
                     id = normEmail,
                     email = normEmail,
-                    displayName = normEmail.substringBefore('@'),
+                    displayName = "",
                     isRegistered = false,
                     serverNames = mergedServers,
                     usedBytes = 0L,
@@ -1663,7 +1641,7 @@ object SupabaseMessagingManager {
             patchRows("$base?email=eq.${encodeQueryValue(existingEmail)}", payload)
         } else {
             payload.addProperty("email", cleanTarget)
-            payload.addProperty("display_name", cleanTarget.substringBefore('@'))
+            payload.addProperty("display_name", "")
             payload.addProperty("last_seen_at", MessagingFormatter.toIsoUtcString(System.currentTimeMillis()))
             postRow(CloudSyncConfig.TABLE_APP_USERS, payload)
         }
@@ -1693,7 +1671,7 @@ object SupabaseMessagingManager {
         }
 
         val resolvedTargetName = targetUserName?.trim()?.takeIf { it.isNotEmpty() }
-            ?: cleanTarget.substringBefore('@')
+            ?: ""
         val payload = JsonObject().apply {
             addProperty("user_email", cleanTarget)
             addProperty("user_name", resolvedTargetName)
@@ -1713,6 +1691,162 @@ object SupabaseMessagingManager {
             )
         }
         postResult
+    }
+
+    suspend fun updateManagedServerMeta(
+        serverId: String,
+        targetEmail: String,
+        newName: String,
+        countryCode: String?,
+    ): MessagingOpResult = withContext(Dispatchers.IO) {
+        if (!requireVerifiedAdmin()) {
+            return@withContext MessagingOpResult.Error("Yönetici doğrulaması gerekli")
+        }
+        val cleanNew = AdminPrivacy.maskSensitiveText(newName)
+        if (serverId.isBlank() || cleanNew.isBlank()) {
+            return@withContext MessagingOpResult.Error("Geçerli bir sunucu adı girin")
+        }
+        val normCountry = CountryCatalog.normalizeCode(countryCode)
+        ensureValidSession()
+        val adminEmail = AdminPrivacy.normalizeEmail(MmkvManager.getSignedInEmail())
+        val rpcUrl = "${CloudSyncConfig.SUPABASE_URL}/rest/v1/rpc/${CloudSyncConfig.RPC_ADMIN_UPDATE_SERVER_META}"
+        val rpcBody = JsonObject().apply {
+            addProperty("p_server_id", serverId)
+            addProperty("p_server_name", cleanNew)
+            if (normCountry != null) addProperty("p_country_code", normCountry) else add("p_country_code", JsonNull.INSTANCE)
+            if (adminEmail.isNotEmpty()) addProperty("p_admin_email", adminEmail)
+        }
+        val rpcErr = postRpcScalarOrError(rpcUrl, rpcBody)
+        if (rpcErr == null) {
+            return@withContext MessagingOpResult.Success
+        }
+        val isMissingRpc = rpcErr.contains("404") ||
+            rpcErr.contains("PGRST202", ignoreCase = true) ||
+            rpcErr.contains("Could not find the function", ignoreCase = true)
+        if (!isMissingRpc) {
+            return@withContext MessagingOpResult.Error(rpcErr)
+        }
+        val nowIso = MessagingFormatter.toIsoUtcString(System.currentTimeMillis())
+        val updateJson = JsonObject().apply {
+            addProperty("server_name", cleanNew)
+            if (normCountry != null) addProperty("country_code", normCountry) else add("country_code", JsonNull.INSTANCE)
+            addProperty("updated_at", nowIso)
+        }
+        patchRows(
+            "${CloudSyncConfig.SUPABASE_URL}/rest/v1/${CloudSyncConfig.TABLE_MANAGED_SERVERS}" +
+                "?id=eq.${encodeQueryValue(serverId)}",
+            updateJson,
+        )
+    }
+
+    suspend fun bulkUpdateUserServers(
+        targetEmail: String,
+        isPublic: Boolean,
+        baseName: String?,
+        applyCountry: Boolean,
+        countryCode: String?,
+        individualUpdates: List<Triple<String, String, String?>> = emptyList(),
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        if (!requireVerifiedAdmin()) {
+            return@withContext Result.failure(SecurityException("Yönetici doğrulaması gerekli"))
+        }
+        if (!CloudSyncConfig.isConfigured()) {
+            return@withContext Result.failure(IllegalStateException("Supabase yapılandırılmadı"))
+        }
+        val cleanTarget = if (isPublic) AppConfig.PUBLIC_SERVER_TARGET_EMAIL else AdminPrivacy.normalizeEmail(targetEmail)
+        if (!isPublic && cleanTarget.isEmpty()) {
+            return@withContext Result.failure(IllegalArgumentException("Hedef üye e-postası gerekli"))
+        }
+        ensureValidSession()
+        val adminEmail = AdminPrivacy.normalizeEmail(MmkvManager.getSignedInEmail())
+        val normCountry = CountryCatalog.normalizeCode(countryCode)
+        val cleanBase = baseName?.trim()?.let(AdminPrivacy::maskSensitiveText)?.takeIf { it.isNotEmpty() }
+        val updatesArr = JsonArray().apply {
+            individualUpdates.forEach { (id, name, cc) ->
+                if (id.isNotBlank() && name.isNotBlank()) {
+                    add(JsonObject().apply {
+                        addProperty("id", id)
+                        addProperty("server_name", AdminPrivacy.maskSensitiveText(name))
+                        val ncc = CountryCatalog.normalizeCode(cc)
+                        if (ncc != null) addProperty("country_code", ncc) else add("country_code", JsonNull.INSTANCE)
+                    })
+                }
+            }
+        }
+        val rpcUrl = "${CloudSyncConfig.SUPABASE_URL}/rest/v1/rpc/${CloudSyncConfig.RPC_ADMIN_BULK_UPDATE_USER_SERVERS}"
+        val rpcBody = JsonObject().apply {
+            addProperty("p_target_email", cleanTarget)
+            addProperty("p_is_public", isPublic)
+            if (cleanBase != null) addProperty("p_server_name", cleanBase) else add("p_server_name", JsonNull.INSTANCE)
+            addProperty("p_apply_country", applyCountry)
+            if (normCountry != null) addProperty("p_country_code", normCountry) else add("p_country_code", JsonNull.INSTANCE)
+            add("p_items", updatesArr)
+            if (adminEmail.isNotEmpty()) addProperty("p_admin_email", adminEmail)
+        }
+        val rpcErr = postRpcScalarOrError(rpcUrl, rpcBody)
+        if (rpcErr == null) {
+            return@withContext Result.success(if (individualUpdates.isNotEmpty()) individualUpdates.size else 1)
+        }
+        val isMissingRpc = rpcErr.contains("404") ||
+            rpcErr.contains("PGRST202", ignoreCase = true) ||
+            rpcErr.contains("Could not find the function", ignoreCase = true)
+        if (!isMissingRpc) {
+            return@withContext Result.failure(IllegalStateException(rpcErr))
+        }
+        var count = 0
+        val nowIso = MessagingFormatter.toIsoUtcString(System.currentTimeMillis())
+        if (individualUpdates.isNotEmpty()) {
+            individualUpdates.forEach { (id, name, cc) ->
+                val obj = JsonObject().apply {
+                    addProperty("server_name", AdminPrivacy.maskSensitiveText(name))
+                    val ncc = CountryCatalog.normalizeCode(cc)
+                    if (ncc != null) addProperty("country_code", ncc) else add("country_code", JsonNull.INSTANCE)
+                    addProperty("updated_at", nowIso)
+                }
+                val res = patchRows(
+                    "${CloudSyncConfig.SUPABASE_URL}/rest/v1/${CloudSyncConfig.TABLE_MANAGED_SERVERS}?id=eq.${encodeQueryValue(id)}",
+                    obj,
+                )
+                if (res is MessagingOpResult.Success) count++
+            }
+            return@withContext Result.success(count)
+        }
+        Result.failure(IllegalStateException("Lütfen supabase_v250_update.sql dosyasını çalıştırın."))
+    }
+
+    suspend fun updateUserDisplayName(displayName: String): MessagingOpResult = withContext(Dispatchers.IO) {
+        val rawEmail = MmkvManager.getSignedInEmail() ?: return@withContext MessagingOpResult.Error("Giriş yapılmadı")
+        val cleanEmail = AdminPrivacy.normalizeEmail(rawEmail)
+        val cleanName = AdminPrivacy.resolveRealDisplayName(displayName, cleanEmail)
+        if (cleanName.isBlank()) {
+            return@withContext MessagingOpResult.Error("Lütfen geçerli bir Ad Soyad girin")
+        }
+        MmkvManager.setSignedInAccount(cleanEmail, cleanName)
+        if (!CloudSyncConfig.isConfigured()) {
+            return@withContext MessagingOpResult.Success
+        }
+        ensureValidSession()
+        val rpcUrl = "${CloudSyncConfig.SUPABASE_URL}/rest/v1/rpc/${CloudSyncConfig.RPC_UPDATE_USER_DISPLAY_NAME}"
+        val body = JsonObject().apply {
+            addProperty("p_display_name", cleanName)
+            addProperty("p_email", cleanEmail)
+        }
+        val rpcErr = postRpcScalarOrError(rpcUrl, body)
+        if (rpcErr == null) return@withContext MessagingOpResult.Success
+        val isMissingRpc = rpcErr.contains("404") ||
+            rpcErr.contains("PGRST202", ignoreCase = true) ||
+            rpcErr.contains("Could not find the function", ignoreCase = true)
+        if (!isMissingRpc) {
+            return@withContext MessagingOpResult.Error(rpcErr)
+        }
+        val patchBody = JsonObject().apply {
+            addProperty("display_name", cleanName)
+            addProperty("last_seen_at", MessagingFormatter.toIsoUtcString(System.currentTimeMillis()))
+        }
+        patchRows(
+            "${CloudSyncConfig.SUPABASE_URL}/rest/v1/${CloudSyncConfig.TABLE_APP_USERS}?email=ilike.${encodeQueryValue(cleanEmail)}",
+            patchBody,
+        )
     }
 
     suspend fun renameManagedServer(
@@ -1746,7 +1880,7 @@ object SupabaseMessagingManager {
         if (!isPublicTarget && cleanTarget.isNotEmpty()) {
             val sysMsg = JsonObject().apply {
                 addProperty("user_email", cleanTarget)
-                addProperty("user_name", cleanTarget.substringBefore('@'))
+                addProperty("user_name", "")
                 addProperty("sender_role", "system")
                 addProperty("title", "Sunucu Adı Güncellendi")
                 addProperty("body", "'$oldName' sunucunuzun adı '$cleanNew' olarak güncellendi.")
@@ -1793,7 +1927,7 @@ object SupabaseMessagingManager {
         if (!isPublicTarget && cleanTarget.isNotEmpty()) {
             val sysMsg = JsonObject().apply {
                 addProperty("user_email", cleanTarget)
-                addProperty("user_name", cleanTarget.substringBefore('@'))
+                addProperty("user_name", "")
                 addProperty("sender_role", "system")
                 addProperty("title", "Süre Uzatıldı")
                 addProperty(
@@ -1857,7 +1991,7 @@ object SupabaseMessagingManager {
         if (!isPublicTarget && cleanTarget.isNotEmpty()) {
             val sysMsg = JsonObject().apply {
                 addProperty("user_email", cleanTarget)
-                addProperty("user_name", cleanTarget.substringBefore('@'))
+                addProperty("user_name", "")
                 addProperty("sender_role", "system")
                 addProperty("category", "server_update")
                 addProperty("title", "Sunucun Güncellendi: $cleanName")
@@ -1904,7 +2038,7 @@ object SupabaseMessagingManager {
         if (!isPublicTarget && cleanTarget.isNotEmpty()) {
             val sysMsg = JsonObject().apply {
                 addProperty("user_email", cleanTarget)
-                addProperty("user_name", cleanTarget.substringBefore('@'))
+                addProperty("user_name", "")
                 addProperty("sender_role", "system")
                 addProperty("title", "Sunucu Kaldırıldı")
                 addProperty("body", "'$cleanName' sunucunuz yönetici tarafından kaldırıldı.")
@@ -1948,7 +2082,7 @@ object SupabaseMessagingManager {
             if (!isPublicTarget && cleanTarget.isNotEmpty()) {
                 val sysMsg = JsonObject().apply {
                     addProperty("user_email", cleanTarget)
-                    addProperty("user_name", cleanTarget.substringBefore('@'))
+                    addProperty("user_name", "")
                     addProperty("sender_role", "system")
                     addProperty("title", "Süresi Dolan Sunucu Kaldırıldı")
                     addProperty("body", "Süresi dolan '$cleanName' sunucunuz yönetici tarafından sıfırlandı.")
@@ -1966,11 +2100,19 @@ object SupabaseMessagingManager {
         rawLink: String,
         customName: String?,
         expiresAtMillis: Long,
+        countryCode: String? = null,
     ): MessagingOpResult = withContext(Dispatchers.IO) {
         val result = assignBatchManagedServers(
             targetEmail = targetEmail,
             isPublic = false,
-            entries = listOf(BatchServerEntry(rawUri = rawLink, serverName = customName, sortOrder = 0)),
+            entries = listOf(
+                BatchServerEntry(
+                    rawUri = rawLink,
+                    serverName = customName,
+                    sortOrder = 0,
+                    countryCode = CountryCatalog.normalizeCode(countryCode),
+                )
+            ),
             expiresAtMillis = expiresAtMillis,
         )
         result.fold(
@@ -2019,8 +2161,9 @@ object SupabaseMessagingManager {
                 rawUri = cleanUri,
                 serverName = safeName,
                 sortOrder = entry.sortOrder,
+                countryCode = CountryCatalog.normalizeCode(entry.countryCode),
             )
-        }.distinctBy { it.rawUri }
+        }.distinctBy { ServerListOrganizer.canonicalUri(it.rawUri) }
         if (nonEmpty.isEmpty()) {
             return@withContext Result.failure(IllegalArgumentException("En az bir sunucu bağlantısı girin"))
         }
@@ -2038,6 +2181,11 @@ object SupabaseMessagingManager {
                     addProperty("vless_uri", item.rawUri)
                     addProperty("raw_uri", item.rawUri)
                     addProperty("sort_order", idx)
+                    if (!item.countryCode.isNullOrBlank()) {
+                        addProperty("country_code", item.countryCode)
+                    } else {
+                        add("country_code", JsonNull.INSTANCE)
+                    }
                 })
             }
         }
@@ -2080,6 +2228,11 @@ object SupabaseMessagingManager {
                     addProperty("raw_uri", entry.rawUri)
                     addProperty("expires_at", expiresIso)
                     addProperty("sort_order", idx)
+                    if (!entry.countryCode.isNullOrBlank()) {
+                        addProperty("country_code", entry.countryCode)
+                    } else {
+                        add("country_code", JsonNull.INSTANCE)
+                    }
                     addProperty("is_updated_badge", false)
                     addProperty("expiry_notified", false)
                     addProperty("updated_at", nowIso)
@@ -2143,7 +2296,7 @@ object SupabaseMessagingManager {
             }
             val sysMsg = JsonObject().apply {
                 addProperty("user_email", cleanTarget)
-                addProperty("user_name", cleanTarget.substringBefore('@'))
+                addProperty("user_name", "")
                 addProperty("sender_role", "system")
                 addProperty("category", "server_assign")
                 addProperty("title", summaryTitle)
@@ -2332,7 +2485,7 @@ object SupabaseMessagingManager {
                 val safeName = AdminPrivacy.maskSensitiveText(server.serverName).ifBlank { "Sunucu" }
                 val notifyPayload = JsonObject().apply {
                     addProperty("user_email", targetEmail)
-                    addProperty("user_name", targetEmail.substringBefore('@').ifBlank { "Kullanıcı" })
+                    addProperty("user_name", "")
                     addProperty("sender_role", "admin")
                     addProperty("category", "server_update")
                     addProperty("title", "Sunucu Yeniden Gönderildi")
@@ -2795,6 +2948,7 @@ object SupabaseMessagingManager {
                 sortOrder = o.longVal("sort_order", 0L).toInt(),
                 isUpdatedBadge = o.bool("is_updated_badge", false),
                 expiryNotified = o.bool("expiry_notified", false),
+                countryCode = CountryCatalog.normalizeCode(o.strOrNull("country_code")),
             )
         }
 

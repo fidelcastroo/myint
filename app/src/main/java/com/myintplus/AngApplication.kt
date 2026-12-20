@@ -54,6 +54,8 @@ class AngApplication : Application() {
 
         // Initialize theme state from MMKV
         ThemeManager.refresh()
+        com.myintplus.handler.MmkvManager.refreshFavoriteServerKeys()
+        com.myintplus.handler.AutoReconnectController.register(this)
     }
 
     override fun onTrimMemory(level: Int) {

@@ -39,6 +39,39 @@ object AdminPrivacy {
         return if (isOwnAdminEmail(clean)) MASKED_ADMIN_ACCOUNT else clean
     }
 
+    /**
+     * Detects artificial display names synthesized from an email's local part
+     * (e.g., "anonimacconntx" from "anonimacconntx@gmail.com", "dilanpilatin5" from "dilanpilatin5@gmail.com").
+     */
+    fun isArtificialEmailPrefix(displayName: String?, email: String?): Boolean {
+        val cleanName = displayName?.trim().orEmpty()
+        if (cleanName.isEmpty()) return true
+        val normEmail = normalizeEmail(email)
+        if (normEmail.isEmpty() || !normEmail.contains('@')) return false
+        val localPart = normEmail.substringBefore('@').trim()
+        if (localPart.isEmpty()) return false
+        if (cleanName.equals(normEmail, ignoreCase = true)) return true
+        if (cleanName == localPart) return true
+        if (cleanName.equals(localPart, ignoreCase = true)) {
+            val looksLikeRawHandle = cleanName.any { it.isDigit() || it == '.' || it == '_' || it == '-' } ||
+                cleanName == cleanName.lowercase(Locale.ROOT) ||
+                cleanName == cleanName.uppercase(Locale.ROOT)
+            if (looksLikeRawHandle) return true
+        }
+        return false
+    }
+
+    /**
+     * Returns a real human full name when present and not an artificial email prefix;
+     * otherwise returns empty string so the UI never shows a fabricated username.
+     */
+    fun resolveRealDisplayName(displayName: String?, email: String?): String {
+        val cleanName = displayName?.trim().orEmpty()
+        if (cleanName.isEmpty()) return ""
+        if (isArtificialEmailPrefix(cleanName, email)) return ""
+        return cleanName
+    }
+
     fun maskDisplayName(displayName: String?, email: String?): String {
         val cleanName = displayName?.trim().orEmpty()
         val localPart = canonicalAdminLocalPart()
@@ -48,7 +81,7 @@ object AdminPrivacy {
         ) {
             return SENDER_ADMIN
         }
-        return cleanName
+        return resolveRealDisplayName(cleanName, email)
     }
 
     fun sanitizeSenderLabel(senderRole: String?, rawSender: String? = null): String {

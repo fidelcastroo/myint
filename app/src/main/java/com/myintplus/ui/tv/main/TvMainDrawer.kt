@@ -168,12 +168,9 @@ private fun NavigationDrawerScope.TvMainDrawerContent(
             if (drawerValue == TvDrawerValue.Open) {
                 Box(modifier = Modifier.fillMaxWidth().height(48.dp), contentAlignment = Alignment.Center) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                        val isDarkTheme = LocalDarkTheme.current
-                        Image(
-                            painter = painterResource(R.mipmap.ic_launcher_foreground),
-                            contentDescription = null,
+                        com.myintplus.ui.mobile.compose.SelectedAppLogo(
+                            contentDescriptionText = stringResource(R.string.app_name),
                             modifier = Modifier.size(36.dp),
-                            colorFilter = if (isDarkTheme) ColorFilter.tint(Color.White, BlendMode.SrcIn) else null
                         )
                         AppBrandTitle(
                             style = MaterialTheme.typography.titleLarge.copy(color = MaterialTheme.colorScheme.onSurface),

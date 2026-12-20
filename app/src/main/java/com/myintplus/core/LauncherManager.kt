@@ -59,6 +59,7 @@ object LauncherManager {
     fun stopService(context: Context) {
         //context.toast(R.string.toast_services_stop)
         MmkvManager.encodeSettings(AppConfig.PREF_VPN_SHOULD_STAY_CONNECTED, false)
+        MmkvManager.encodeSettings(AppConfig.PREF_USER_MANUALLY_DISCONNECTED, true)
         MessageHelper.sendMsg2Service(context, AppConfig.MSG_STATE_STOP, "")
     }
 
@@ -150,6 +151,7 @@ object LauncherManager {
 
         try {
             MmkvManager.encodeSettings(AppConfig.PREF_VPN_SHOULD_STAY_CONNECTED, true)
+            MmkvManager.encodeSettings(AppConfig.PREF_USER_MANUALLY_DISCONNECTED, false)
             ContextCompat.startForegroundService(context, intent)
         } catch (e: SecurityException) {
             LogUtil.e(AppConfig.TAG, "LauncherManager: Missing permission to start foreground service", e)

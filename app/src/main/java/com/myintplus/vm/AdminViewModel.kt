@@ -171,18 +171,72 @@ class AdminViewModel : ViewModel() {
         newName: String,
         onSuccess: () -> Unit,
     ) {
+        updateManagedServerMeta(
+            signedInEmail = signedInEmail,
+            server = server,
+            newName = newName,
+            countryCode = server.countryCode,
+            onSuccess = onSuccess,
+        )
+    }
+
+    fun updateManagedServerMeta(
+        signedInEmail: String,
+        server: ManagedServerItem,
+        newName: String,
+        countryCode: String?,
+        onSuccess: () -> Unit,
+    ) {
         runAdminOp(
             signedInEmail = signedInEmail,
-            successRes = R.string.admin_server_renamed,
+            successRes = R.string.admin_server_updated_toast,
             notifyGroupRefresh = true,
             onSuccess = onSuccess,
         ) {
-            SupabaseMessagingManager.renameManagedServer(
+            SupabaseMessagingManager.updateManagedServerMeta(
                 serverId = server.id,
                 targetEmail = server.targetEmail,
-                oldName = server.serverName,
                 newName = newName,
+                countryCode = countryCode,
             )
+        }
+    }
+
+    fun bulkUpdateUserServers(
+        signedInEmail: String,
+        targetEmail: String,
+        isPublic: Boolean,
+        baseName: String?,
+        applyCountry: Boolean,
+        countryCode: String?,
+        individualUpdates: List<Triple<String, String, String?>>,
+        onSuccess: () -> Unit,
+    ) {
+        viewModelScope.launch {
+            _isLoading.value = true
+            try {
+                SupabaseMessagingManager.bulkUpdateUserServers(
+                    targetEmail = targetEmail,
+                    isPublic = isPublic,
+                    baseName = baseName,
+                    applyCountry = applyCountry,
+                    countryCode = countryCode,
+                    individualUpdates = individualUpdates,
+                ).onSuccess { updatedCount ->
+                    SettingsChangeManager.makeSetupGroupTab()
+                    onSuccess()
+                    _events.emit(
+                        AdminPanelEvent.ToastRes(R.string.admin_bulk_edit_success, updatedCount)
+                    )
+                    loadDashboardInternal(signedInEmail)
+                }.onFailure { err ->
+                    _events.emit(
+                        AdminPanelEvent.ErrorText(err.message ?: "Toplu güncelleme başarısız")
+                    )
+                }
+            } finally {
+                _isLoading.value = false
+            }
         }
     }
 
@@ -279,6 +333,7 @@ class AdminViewModel : ViewModel() {
         rawLink: String,
         customName: String?,
         expiresAtMillis: Long,
+        countryCode: String? = null,
         onReset: () -> Unit,
     ) {
         runAdminOp(
@@ -292,6 +347,7 @@ class AdminViewModel : ViewModel() {
                 rawLink = rawLink,
                 customName = customName,
                 expiresAtMillis = expiresAtMillis,
+                countryCode = countryCode,
             )
         }
     }

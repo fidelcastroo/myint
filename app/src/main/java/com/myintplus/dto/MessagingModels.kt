@@ -46,12 +46,14 @@ data class ManagedServerItem(
     val sortOrder: Int = 0,
     val isUpdatedBadge: Boolean = false,
     val expiryNotified: Boolean = false,
+    val countryCode: String? = null,
 )
 
 data class BatchServerEntry(
     val rawUri: String,
     val serverName: String? = null,
     val sortOrder: Int = 0,
+    val countryCode: String? = null,
 )
 
 data class RenewalRequestItem(

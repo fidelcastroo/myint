@@ -58,6 +58,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Surface
 import androidx.compose.ui.text.input.KeyboardType
 import com.myintplus.AppConfig
@@ -69,6 +73,9 @@ import com.myintplus.dto.PublicServerUsageUser
 import com.myintplus.extension.toast
 import com.myintplus.extension.toastError
 import com.myintplus.handler.AdminPrivacy
+import com.myintplus.handler.ServerListOrganizer
+import com.myintplus.ui.mobile.compose.CircularCountryFlag
+import com.myintplus.ui.mobile.compose.CountryFlagSelectorField
 import com.myintplus.handler.MmkvManager
 import com.myintplus.ui.mobile.base.BaseComponentActivity
 import com.myintplus.ui.mobile.compose.IosBackHeader
@@ -126,6 +133,7 @@ class AdminPanelActivity : BaseComponentActivity() {
         var quotaTarget by remember { mutableStateOf<AppUserItem?>(null) }
         var usersTarget by remember { mutableStateOf<ManagedServerItem?>(null) }
         var resetExpiredConfirmCount by remember { mutableStateOf<Int?>(null) }
+        var showBulkEditDialog by remember { mutableStateOf(false) }
 
         val usersByEmail = remember(dashboard.users) {
             dashboard.users.associateBy { AdminPrivacy.normalizeEmail(it.email) }
@@ -233,6 +241,7 @@ class AdminPanelActivity : BaseComponentActivity() {
                         resendingServerIds = resendingServerIds,
                         onBindClick = { bindTarget = it },
                         onRenameClick = { renameTarget = it },
+                        onBulkEditClick = { showBulkEditDialog = true },
                         onExtendClick = { server ->
                             val baseMillis = max(
                                 System.currentTimeMillis(),
@@ -339,12 +348,33 @@ class AdminPanelActivity : BaseComponentActivity() {
             AdminRenameServerDialog(
                 server = server,
                 onDismiss = { renameTarget = null },
-                onSave = { newName ->
-                    adminViewModel.renameManagedServer(
+                onSave = { newName, newCountryCode ->
+                    adminViewModel.updateManagedServerMeta(
                         signedInEmail = signedInEmail,
                         server = server,
                         newName = newName,
+                        countryCode = newCountryCode,
                         onSuccess = { renameTarget = null },
+                    )
+                }
+            )
+        }
+
+        if (showBulkEditDialog) {
+            AdminBulkEditServersDialog(
+                servers = dashboard.managedServers,
+                usersByEmail = usersByEmail,
+                onDismiss = { showBulkEditDialog = false },
+                onSave = { targetEmail, isPublic, baseName, applyCountry, countryCode, individualUpdates ->
+                    adminViewModel.bulkUpdateUserServers(
+                        signedInEmail = signedInEmail,
+                        targetEmail = targetEmail,
+                        isPublic = isPublic,
+                        baseName = baseName,
+                        applyCountry = applyCountry,
+                        countryCode = countryCode,
+                        individualUpdates = individualUpdates,
+                        onSuccess = { showBulkEditDialog = false },
                     )
                 }
             )
@@ -563,32 +593,262 @@ private fun AdminReplyDialog(
 private fun AdminRenameServerDialog(
     server: ManagedServerItem,
     onDismiss: () -> Unit,
-    onSave: (String) -> Unit,
+    onSave: (String, String?) -> Unit,
 ) {
     var name by remember(server) { mutableStateOf(server.serverName) }
+    var countryCode by remember(server) { mutableStateOf(server.countryCode) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Text(
-                text = stringResource(R.string.admin_rename_dialog_title),
+                text = stringResource(R.string.admin_edit_server_title),
                 color = Color.White,
                 fontWeight = FontWeight.SemiBold
             )
         },
         text = {
-            AdminDarkTextField(
-                value = name,
-                onValueChange = { name = it },
-                label = stringResource(R.string.admin_label_server_name),
-                placeholder = server.serverName
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                AdminDarkTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = stringResource(R.string.admin_label_server_name),
+                    placeholder = server.serverName
+                )
+                CountryFlagSelectorField(
+                    selectedCountryCode = countryCode,
+                    onCountrySelected = { countryCode = it },
+                )
+            }
         },
         confirmButton = {
             TextButton(
-                onClick = { onSave(name) },
-                enabled = name.isNotBlank()
+                onClick = { onSave(name.trim(), countryCode) },
+                enabled = name.isNotBlank(),
+                modifier = Modifier.testTag("admin_edit_server_save_button")
+            ) {
+                Text(stringResource(R.string.admin_action_save), color = MaterialTheme.colorScheme.primary)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_back), color = IosGray)
+            }
+        }
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AdminBulkEditServersDialog(
+    servers: List<ManagedServerItem>,
+    usersByEmail: Map<String, AppUserItem>,
+    onDismiss: () -> Unit,
+    onSave: (
+        targetEmail: String,
+        isPublic: Boolean,
+        baseName: String?,
+        applyCountry: Boolean,
+        countryCode: String?,
+        individualUpdates: List<Triple<String, String, String?>>,
+    ) -> Unit,
+) {
+    val groups = remember(servers) {
+        val grouped = servers.groupBy { srv ->
+            if (srv.isPublic || srv.targetEmail.equals(AppConfig.PUBLIC_SERVER_TARGET_EMAIL, ignoreCase = true)) {
+                AppConfig.PUBLIC_SERVER_TARGET_EMAIL
+            } else {
+                AdminPrivacy.normalizeEmail(srv.targetEmail)
+            }
+        }
+        grouped.keys.sortedWith(compareBy<String> {
+            if (it == AppConfig.PUBLIC_SERVER_TARGET_EMAIL) 0 else 1
+        }.thenBy { it })
+    }
+    var selectedGroup by remember(groups) { mutableStateOf(groups.firstOrNull().orEmpty()) }
+    val groupServers = remember(servers, selectedGroup) {
+        ServerListOrganizer.sortManagedServers(
+            servers.filter { srv ->
+                val isPub = srv.isPublic || srv.targetEmail.equals(AppConfig.PUBLIC_SERVER_TARGET_EMAIL, ignoreCase = true)
+                if (selectedGroup == AppConfig.PUBLIC_SERVER_TARGET_EMAIL) isPub
+                else !isPub && AdminPrivacy.normalizeEmail(srv.targetEmail) == selectedGroup
+            }
+        )
+    }
+    var sharedBaseName by remember(selectedGroup) { mutableStateOf("") }
+    var applyCountry by remember(selectedGroup) { mutableStateOf(false) }
+    var selectedCountryCode by remember(selectedGroup) { mutableStateOf<String?>(null) }
+    var perRowNames by remember(selectedGroup, groupServers) {
+        mutableStateOf(groupServers.associate { it.id to it.serverName })
+    }
+    val isPublicGroup = selectedGroup == AppConfig.PUBLIC_SERVER_TARGET_EMAIL
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = {
+            Text(
+                text = stringResource(R.string.admin_bulk_edit_title),
+                color = Color.White,
+                fontWeight = FontWeight.SemiBold
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 420.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.admin_bulk_edit_group_label),
+                    color = IosGray,
+                    fontSize = 12.sp
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    groups.forEach { groupKey ->
+                        val isPub = groupKey == AppConfig.PUBLIC_SERVER_TARGET_EMAIL
+                        val label = if (isPub) {
+                            stringResource(R.string.admin_badge_public)
+                        } else {
+                            val name = AdminPrivacy.resolveRealDisplayName(
+                                usersByEmail[groupKey]?.displayName,
+                                groupKey
+                            )
+                            name.ifBlank { groupKey }
+                        }
+                        val selected = selectedGroup == groupKey
+                        Surface(
+                            onClick = { selectedGroup = groupKey },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.06f),
+                            border = BorderStroke(
+                                1.dp,
+                                if (selected) MaterialTheme.colorScheme.primary else IosSeparatorDark
+                            ),
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        ) {
+                            Text(
+                                text = label,
+                                color = if (selected) MaterialTheme.colorScheme.primary else Color.White,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
+                }
+
+                AdminDarkTextField(
+                    value = sharedBaseName,
+                    onValueChange = { sharedBaseName = it },
+                    label = stringResource(R.string.admin_bulk_edit_base_name_label),
+                    placeholder = stringResource(R.string.admin_bulk_edit_base_name_hint)
+                )
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clickable { applyCountry = !applyCountry }
+                ) {
+                    Checkbox(
+                        checked = applyCountry,
+                        onCheckedChange = { applyCountry = it }
+                    )
+                    Text(
+                        text = stringResource(R.string.admin_bulk_edit_apply_flag),
+                        color = Color.White,
+                        fontSize = 13.sp
+                    )
+                }
+
+                if (applyCountry) {
+                    CountryFlagSelectorField(
+                        selectedCountryCode = selectedCountryCode,
+                        onCountrySelected = { selectedCountryCode = it },
+                    )
+                }
+
+                if (sharedBaseName.isBlank() && groupServers.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.admin_bulk_edit_per_row_hint),
+                        color = IosGray,
+                        fontSize = 11.5.sp
+                    )
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 180.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(groupServers, key = { it.id }) { srv ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                if (!srv.countryCode.isNullOrBlank()) {
+                                    CircularCountryFlag(countryCode = srv.countryCode, size = 24.dp)
+                                }
+                                OutlinedTextField(
+                                    value = perRowNames[srv.id] ?: srv.serverName,
+                                    onValueChange = { next ->
+                                        perRowNames = perRowNames.toMutableMap().apply { put(srv.id, next) }
+                                    },
+                                    singleLine = true,
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedTextColor = Color.White,
+                                        unfocusedTextColor = Color.White,
+                                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                        unfocusedBorderColor = IosSeparatorDark,
+                                    ),
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            val baseClean = sharedBaseName.trim().takeIf { it.isNotEmpty() }
+            val individualUpdates = if (baseClean == null) {
+                groupServers.mapNotNull { srv ->
+                    val edited = (perRowNames[srv.id] ?: srv.serverName).trim()
+                    val nameChanged = edited.isNotEmpty() && edited != srv.serverName
+                    val flagChanged = applyCountry && selectedCountryCode != srv.countryCode
+                    if (nameChanged || flagChanged) {
+                        Triple(
+                            srv.id,
+                            edited.ifEmpty { srv.serverName },
+                            if (applyCountry) selectedCountryCode else srv.countryCode
+                        )
+                    } else null
+                }
+            } else {
+                emptyList()
+            }
+            val canSave = groupServers.isNotEmpty() && (baseClean != null || applyCountry || individualUpdates.isNotEmpty())
+            TextButton(
+                enabled = canSave,
+                onClick = {
+                    onSave(
+                        selectedGroup,
+                        isPublicGroup,
+                        baseClean,
+                        applyCountry,
+                        selectedCountryCode,
+                        individualUpdates,
+                    )
+                },
+                modifier = Modifier.testTag("admin_bulk_edit_save_button")
             ) {
                 Text(stringResource(R.string.admin_action_save), color = MaterialTheme.colorScheme.primary)
             }

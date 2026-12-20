@@ -127,6 +127,7 @@ fun SettingsScreen(
     var fragment by rememberMmkvBool(AppConfig.PREF_FRAGMENT_ENABLED, false)
     var ipv6Enabled by rememberMmkvBool(AppConfig.PREF_IPV6_ENABLED, false)
     var hideVpnIcon by rememberMmkvBool(AppConfig.PREF_HIDE_VPN_ICON, false)
+    var autoReconnect by rememberMmkvBool(AppConfig.PREF_AUTO_RECONNECT, false)
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -300,6 +301,29 @@ fun SettingsScreen(
                         viewModel.onHideVpnIconToggled(enabled)
                     }
                 )
+                IosCardDivider()
+                SettingsSwitchItem(
+                    title = stringResource(R.string.title_pref_auto_reconnect),
+                    summary = stringResource(R.string.summary_pref_auto_reconnect),
+                    checked = autoReconnect,
+                    modifier = Modifier.testTag("auto_reconnect_toggle"),
+                    onCheckedChange = { enabled ->
+                        autoReconnect = enabled
+                        com.myintplus.handler.AutoReconnectController.setEnabled(enabled)
+                    }
+                )
+                if (autoReconnect) {
+                    Text(
+                        text = stringResource(R.string.note_pref_auto_reconnect_battery),
+                        fontSize = 11.5.sp,
+                        lineHeight = 16.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+                            .testTag("auto_reconnect_battery_note"),
+                    )
+                }
             }
 
             PreferenceGroupHeader(title = stringResource(R.string.title_app_icon_section))
@@ -330,6 +354,10 @@ fun SettingsScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
+                com.myintplus.ui.mobile.compose.SelectedAppLogo(
+                    contentDescriptionText = stringResource(R.string.app_name),
+                    modifier = Modifier.size(48.dp).padding(bottom = 6.dp),
+                )
                 Text(
                     text = stringResource(R.string.developer_credit_label),
                     fontSize = 13.sp,

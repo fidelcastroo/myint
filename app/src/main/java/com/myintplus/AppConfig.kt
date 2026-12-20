@@ -19,6 +19,7 @@ object AppConfig {
     // Default subscription ID for ungrouped servers
     const val DEFAULT_SUBSCRIPTION_ID = "__default_subscription__"
     const val PUBLIC_SERVERS_GROUP_ID = "__public_servers__"
+    const val FAVORITE_SERVERS_GROUP_ID = "__favorite_servers__"
     const val PUBLIC_SERVER_TARGET_EMAIL = "__PUBLIC__"
 
     /** Preferences mapped to MMKV storage. */
@@ -118,6 +119,9 @@ object AppConfig {
     const val PREF_SUPABASE_REFRESH_TOKEN = "pref_supabase_refresh_token"
     const val PREF_SUPABASE_TOKEN_EXPIRES_AT = "pref_supabase_token_expires_at"
     const val PREF_VPN_SHOULD_STAY_CONNECTED = "pref_vpn_should_stay_connected"
+    const val PREF_AUTO_RECONNECT = "pref_auto_reconnect"
+    const val PREF_USER_MANUALLY_DISCONNECTED = "pref_user_manually_disconnected"
+    const val PREF_FAVORITE_SERVER_KEYS = "pref_favorite_server_keys"
     const val PREF_BATTERY_PROMPT_SHOWN = "pref_battery_prompt_shown"
     const val PREF_NOTIFICATION_PROMPT_SHOWN = "pref_notification_prompt_shown"
     const val PREF_IS_ADMIN_VERIFIED = "pref_is_admin_verified"

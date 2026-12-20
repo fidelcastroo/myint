@@ -62,9 +62,8 @@ fun LoginScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Image(
-                painter = painterResource(R.drawable.ic_myint_logo),
-                contentDescription = stringResource(R.string.app_name),
+            com.myintplus.ui.mobile.compose.SelectedAppLogo(
+                contentDescriptionText = stringResource(R.string.app_name),
                 modifier = Modifier.size(96.dp)
             )
             Spacer(modifier = Modifier.height(18.dp))

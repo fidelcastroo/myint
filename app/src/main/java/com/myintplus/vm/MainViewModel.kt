@@ -35,6 +35,7 @@ import com.myintplus.handler.MmkvManager
 import com.myintplus.handler.SettingsManager
 import com.myintplus.handler.SpeedTestEngine
 import com.myintplus.handler.SpeedTestPhase
+import com.myintplus.handler.ServerListOrganizer
 import com.myintplus.handler.SpeedTestProgress
 import com.myintplus.handler.SupabaseMessagingManager
 import com.myintplus.helper.MessageHelper
@@ -66,6 +67,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -328,6 +330,10 @@ class MainViewModel(
             is MainAction.RequestServerRenewal -> requestServerRenewal(action)
             MainAction.RefreshMessagingState -> refreshMessagingAndSync()
             MainAction.ToggleSpeedTest -> toggleSpeedTest()
+            is MainAction.ToggleFavoriteServer -> toggleFavoriteServer(action.profile)
+            is MainAction.SelectFastestServer -> selectFastestServer(action.fallbackGuid)
+            MainAction.CancelFastestServerScan -> cancelFastestServerScan()
+            is MainAction.UpdateDisplayName -> updateDisplayName(action.newDisplayName)
             MainAction.SignOut -> signOut()
 
             MainAction.Exit,
@@ -503,8 +509,7 @@ class MainViewModel(
             _uiState.update { it.copy(authError = getString(R.string.login_error_no_account)) }
             return
         }
-        val resolvedName = displayName?.trim()?.takeIf { it.isNotEmpty() }
-            ?: cleanEmail.substringBefore('@')
+        val resolvedName = AdminPrivacy.resolveRealDisplayName(displayName, cleanEmail)
         CloudSyncManager.beginSignInRestore()
         _uiState.update { it.copy(isAuthLoading = true, authError = null) }
         viewModelScope.launch {
@@ -556,6 +561,122 @@ class MainViewModel(
                 }
             } finally {
                 CloudSyncManager.endSignInRestore()
+            }
+        }
+    }
+
+    private var fastestScanJob: Job? = null
+
+    private fun toggleFavoriteServer(profile: ProfileItem) {
+        val key = ServerListOrganizer.favoriteKey(profile)
+        val nowFav = MmkvManager.toggleFavoriteServerKey(key)
+        viewModelScope.launch(ioDispatcher) {
+            cacheMutex.withLock {
+                groupDataCache.remove(AppConfig.FAVORITE_SERVERS_GROUP_ID)
+            }
+            val currentGroups = _uiState.value.groups
+            currentGroups.forEach { group ->
+                val servers = loadGroup(group.id, forceRefresh = group.id == AppConfig.FAVORITE_SERVERS_GROUP_ID)
+                updateGroupUi(group.id, servers)
+            }
+        }
+        val msgRes = if (nowFav) R.string.favorite_added_toast else R.string.favorite_removed_toast
+        toast(getString(msgRes))
+    }
+
+    private fun cancelFastestServerScan() {
+        fastestScanJob?.cancel()
+        fastestScanJob = null
+        _uiState.update { it.copy(isScanningFastestServer = false) }
+    }
+
+    private fun selectFastestServer(fallbackGuid: String) {
+        fastestScanJob?.cancel()
+        _uiState.update { it.copy(isScanningFastestServer = true) }
+        fastestScanJob = viewModelScope.launch {
+            try {
+                val now = System.currentTimeMillis()
+                val candidates = withContext(ioDispatcher) {
+                    val allGuids = (MmkvManager.decodeAllServerList() +
+                        MmkvManager.decodeServerList(AppConfig.PUBLIC_SERVERS_GROUP_ID)).distinct()
+                    allGuids.mapNotNull { guid ->
+                        val profile = MmkvManager.decodeServerConfig(guid) ?: return@mapNotNull null
+                        if (profile.isExpired(now)) return@mapNotNull null
+                        val host = profile.server?.trim().orEmpty()
+                        val port = profile.serverPort?.trim()?.toIntOrNull() ?: 0
+                        if (host.isEmpty() || port !in 1..65535) return@mapNotNull null
+                        Triple(guid, profile.remarks, host to port)
+                    }
+                }
+                if (candidates.isEmpty()) {
+                    updateSelectedGuid(fallbackGuid)
+                    toast(getString(R.string.fastest_server_none_responded))
+                    return@launch
+                }
+                // Parallel TCP connect latency probe (NEVER calls record_public_server_usage!)
+                val results = withContext(ioDispatcher) {
+                    kotlinx.coroutines.coroutineScope {
+                        val deferreds = candidates.map { (guid, name, hostPort) ->
+                            async {
+                                val latency = probeTcpLatencyMs(hostPort.first, hostPort.second)
+                                Triple(guid, name, latency)
+                            }
+                        }
+                        deferreds.mapNotNull { def ->
+                            runCatching { def.await() }.getOrNull()
+                        }
+                    }
+                }
+                val best = results
+                    .filter { it.third in 1L..5_000L }
+                    .minByOrNull { it.third }
+                if (best != null) {
+                    updateSelectedGuid(best.first)
+                    toast(getString(R.string.fastest_server_selected_toast, best.second, best.third))
+                } else {
+                    updateSelectedGuid(fallbackGuid)
+                    toast(getString(R.string.fastest_server_none_responded))
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                LogUtil.w(AppConfig.TAG, "Fastest server scan failed", e)
+                updateSelectedGuid(fallbackGuid)
+                toast(getString(R.string.fastest_server_none_responded))
+            } finally {
+                _uiState.update { it.copy(isScanningFastestServer = false) }
+            }
+        }
+    }
+
+    private fun probeTcpLatencyMs(host: String, port: Int, timeoutMs: Int = 1800): Long {
+        return try {
+            val startNs = System.nanoTime()
+            java.net.Socket().use { socket ->
+                socket.connect(java.net.InetSocketAddress(host, port), timeoutMs)
+            }
+            val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
+            elapsedMs.coerceAtLeast(1L)
+        } catch (_: Exception) {
+            -1L
+        }
+    }
+
+    private fun updateDisplayName(newDisplayName: String) {
+        val email = _uiState.value.userEmail ?: MmkvManager.getSignedInEmail() ?: return
+        val realName = AdminPrivacy.resolveRealDisplayName(newDisplayName, email)
+        if (realName.isBlank()) {
+            toastError(R.string.display_name_invalid_toast)
+            return
+        }
+        viewModelScope.launch {
+            val result = SupabaseMessagingManager.updateUserDisplayName(realName)
+            if (result is com.myintplus.handler.MessagingOpResult.Success) {
+                _uiState.update { it.copy(userDisplayName = realName) }
+                toast(getString(R.string.display_name_saved_toast))
+            } else if (result is com.myintplus.handler.MessagingOpResult.Error) {
+                _uiState.update { it.copy(userDisplayName = realName) }
+                toast(getString(R.string.display_name_saved_toast))
             }
         }
     }
@@ -728,7 +849,8 @@ class MainViewModel(
 
     private fun updateGroupUi(groupId: String, servers: List<ServersCache>) {
         val keyword = uiState.value.searchQuery.trim()
-        val filteredServers = applyKeywordFilter(servers, keyword)
+        val sortedServers = ServerListOrganizer.sortServers(servers)
+        val filteredServers = applyKeywordFilter(sortedServers, keyword)
         mutableServerGroupState(groupId).value = ServerGroupUiState(
             servers = filteredServers,
             rows = buildServerRows(groupId, filteredServers),
@@ -736,8 +858,18 @@ class MainViewModel(
         )
     }
 
-    private fun buildServerRows(groupId: String, servers: List<ServersCache>): List<ServerRowUiModel> =
-        servers.map { server -> buildServerRowUiModel(server = server) }
+    private fun buildServerRows(groupId: String, servers: List<ServersCache>): List<ServerRowUiModel> {
+        val sorted = ServerListOrganizer.sortServers(servers)
+        val badges = ServerListOrganizer.computeDuplicateBadges(sorted)
+        val favKeys = MmkvManager.getFavoriteServerKeys()
+        return sorted.map { server ->
+            buildServerRowUiModel(
+                server = server,
+                duplicateIndexBadge = badges[server.guid],
+                isFavorite = ServerListOrganizer.isFavorite(server.profile, favKeys),
+            )
+        }
+    }
 
     private fun resolveSelectedGroup(groups: List<GroupMapItem>): String {
         val current = uiState.value.selectedGroupId
@@ -1102,6 +1234,12 @@ class MainViewModel(
             )
         }
         result += SubscriptionCache(
+            guid = AppConfig.FAVORITE_SERVERS_GROUP_ID,
+            subscription = SubscriptionItem().apply {
+                remarks = getString(R.string.tab_favorites)
+            }
+        )
+        result += SubscriptionCache(
             guid = AppConfig.PUBLIC_SERVERS_GROUP_ID,
             subscription = SubscriptionItem().apply {
                 remarks = getString(R.string.tab_public_servers)
@@ -1111,10 +1249,22 @@ class MainViewModel(
     }
 
     private fun getServerGuidList(groupId: String): List<String> =
-        if (groupId.isEmpty()) {
-            MmkvManager.decodeAllServerList()
-        } else {
-            MmkvManager.decodeServerList(groupId)
+        when (groupId) {
+            "" -> MmkvManager.decodeAllServerList()
+            AppConfig.FAVORITE_SERVERS_GROUP_ID -> {
+                val favKeys = MmkvManager.getFavoriteServerKeys()
+                if (favKeys.isEmpty()) {
+                    emptyList()
+                } else {
+                    val allGuids = (MmkvManager.decodeAllServerList() +
+                        MmkvManager.decodeServerList(AppConfig.PUBLIC_SERVERS_GROUP_ID)).distinct()
+                    allGuids.filter { guid ->
+                        val profile = MmkvManager.decodeServerConfig(guid) ?: return@filter false
+                        ServerListOrganizer.isFavorite(profile, favKeys)
+                    }
+                }
+            }
+            else -> MmkvManager.decodeServerList(groupId)
         }
 
     private fun importBatchConfigFromText(

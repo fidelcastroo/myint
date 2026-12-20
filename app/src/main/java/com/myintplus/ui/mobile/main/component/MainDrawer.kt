@@ -49,7 +49,16 @@ import com.myintplus.ui.mobile.compose.IosGray
 import com.myintplus.ui.mobile.compose.IosGreen
 import com.myintplus.ui.mobile.compose.IosGroupedCard
 import com.myintplus.ui.mobile.compose.IosIndigo
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import com.myintplus.ui.mobile.compose.IosRed
+import com.myintplus.ui.mobile.compose.SelectedAppLogo
 import com.myintplus.ui.mobile.compose.verticalScrollbar
 
 enum class MainDestination(
@@ -86,12 +95,47 @@ fun MainDrawerContent(
     isAdmin: Boolean = false,
     unreadMessagesCount: Int = 0,
     onSignOut: () -> Unit = {},
+    onUpdateDisplayName: (String) -> Unit = {},
     onNavigate: (MainDestination) -> Unit
 ) {
     val drawerScrollState = rememberScrollState()
     val maskedEmail = AdminPrivacy.maskProfileEmail(userEmail)
     val maskedDisplayName = AdminPrivacy.maskDisplayName(userDisplayName, userEmail)
     val showAdminItem = AdminPrivacy.isVerifiedAdmin(userEmail, isAdmin)
+    var showEditNameDialog by remember { mutableStateOf(false) }
+    var nameDraft by remember(maskedDisplayName) { mutableStateOf(maskedDisplayName) }
+    if (showEditNameDialog) {
+        AlertDialog(
+            onDismissRequest = { showEditNameDialog = false },
+            title = { Text(stringResource(R.string.display_name_edit_title)) },
+            text = {
+                OutlinedTextField(
+                    value = nameDraft,
+                    onValueChange = { nameDraft = it },
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.display_name_field_label)) },
+                    placeholder = { Text(stringResource(R.string.display_name_field_hint)) },
+                    modifier = Modifier.fillMaxWidth().testTag("drawer_display_name_input"),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showEditNameDialog = false
+                        onUpdateDisplayName(nameDraft.trim())
+                    },
+                    modifier = Modifier.testTag("drawer_display_name_save_button"),
+                ) {
+                    Text(stringResource(R.string.action_save))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEditNameDialog = false }) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+            },
+        )
+    }
 
     ModalDrawerSheet(
         drawerState = drawerState,
@@ -114,9 +158,8 @@ fun MainDrawerContent(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                Image(
-                    painter = painterResource(R.drawable.ic_myint_logo),
-                    contentDescription = stringResource(R.string.app_name),
+                SelectedAppLogo(
+                    contentDescriptionText = stringResource(R.string.app_name),
                     modifier = Modifier.size(72.dp)
                 )
                 Spacer(modifier = Modifier.height(10.dp))
@@ -165,24 +208,52 @@ fun MainDrawerContent(
                             }
                         }
                         Spacer(modifier = Modifier.height(4.dp))
-                        if (maskedDisplayName.isNotBlank()) {
-                            Text(
-                                text = maskedDisplayName,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        if (!showAdminItem || maskedEmail != AdminPrivacy.MASKED_ADMIN_ACCOUNT) {
-                            Text(
-                                text = maskedEmail,
-                                fontSize = 13.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (maskedDisplayName.isNotBlank()) {
+                                        maskedDisplayName
+                                    } else if (showAdminItem) {
+                                        AdminPrivacy.SENDER_ADMIN
+                                    } else {
+                                        stringResource(R.string.drawer_account_fallback_title)
+                                    },
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.testTag("drawer_account_display_name"),
+                                )
+                                if (!showAdminItem || maskedEmail != AdminPrivacy.MASKED_ADMIN_ACCOUNT) {
+                                    Text(
+                                        text = maskedEmail,
+                                        fontSize = 13.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            if (!showAdminItem) {
+                                IconButton(
+                                    onClick = {
+                                        nameDraft = maskedDisplayName
+                                        showEditNameDialog = true
+                                    },
+                                    modifier = Modifier.testTag("drawer_edit_display_name_button"),
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_edit_24dp),
+                                        contentDescription = stringResource(R.string.display_name_edit_title),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
                         }
                     }
                     IosCardDivider()

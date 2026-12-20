@@ -906,4 +906,49 @@
     <string name="admin_fu_warn_same_tag">Uyarı: Hedef sürüm etiketi (%1$s) kurulu sürümle aynı.</string>
     <string name="admin_fu_warn_code_not_newer">Uyarı: Zorunlu versionCode (%1$d), kurulu sürümden (%2$d) büyük değil.</string>
     <string name="admin_fu_warn_code_mismatch_github">Uyarı: Girilen versionCode (%1$d), GitHub Release sürüm koduyla (%2$d) uyuşmuyor.</string>
+
+    <!-- v2.5.0 -->
+    <string name="tab_favorites">Favorilerim</string>
+    <string name="favorites_empty_title">Henüz favori sunucun yok</string>
+    <string name="favorites_empty_subtitle">Sık kullandığın sunucuların yıldız simgesine dokunarak hızlı erişim için buraya ekleyebilirsin.</string>
+    <string name="favorites_empty_action">Bana Özel Sekmesine Dön</string>
+    <string name="favorite_added_toast">Favorilere eklendi</string>
+    <string name="favorite_removed_toast">Favorilerden çıkarıldı</string>
+    <string name="acc_favorite_add">Favorilere ekle</string>
+    <string name="acc_favorite_remove">Favorilerden çıkar</string>
+
+    <string name="fastest_server_dialog_title">En hızlı sunucuya geçilsin mi?</string>
+    <string name="fastest_server_dialog_body">Ping değeri en düşük sunucu otomatik seçilir. İstersen bunun yerine %1$s sunucusunu seç.</string>
+    <string name="fastest_server_yes_button">Evet, en hızlıya geç</string>
+    <string name="fastest_server_this_button">Bunu seç</string>
+    <string name="fastest_server_scanning">En hızlı sunucuya geçiliyor...</string>
+    <string name="fastest_server_selected_toast">En hızlı sunucu seçildi: %1$s (%2$d ms)</string>
+    <string name="fastest_server_none_responded">Sunuculara ping ulaşılamadı, seçili sunucu kullanılıyor</string>
+
+    <string name="drawer_account_fallback_title">Google Hesabı</string>
+    <string name="display_name_edit_title">Ad Soyad Düzenle</string>
+    <string name="display_name_field_label">Ad Soyad</string>
+    <string name="display_name_field_hint">Örn: Dilan Pilatin</string>
+    <string name="display_name_saved_toast">Ad Soyad kaydedildi</string>
+    <string name="display_name_invalid_toast">Lütfen geçerli bir Ad Soyad girin</string>
+
+    <string name="title_pref_auto_reconnect">Otomatik Yeniden Bağlan</string>
+    <string name="summary_pref_auto_reconnect">Telefon açıldığında veya ağ değişip geri geldiğinde VPN\'e otomatik bağlan</string>
+    <string name="note_pref_auto_reconnect_battery">Not: Samsung ve bazı Android cihazlarda arka planda kesintisiz çalışması için Pil Ayarları\'ndan Myint için \"Kısıtlanmamış\" seçeneğini etkinleştirmen önerilir.</string>
+
+    <string name="admin_country_flag_label">Ülke Bayrağı</string>
+    <string name="admin_country_flag_none">Yok / Bayraksız</string>
+    <string name="admin_country_flag_picker_title">Ülke Bayrağı Seç</string>
+    <string name="admin_country_flag_search_hint">Ülke adı veya kod ara (örn: Türkiye, DE)</string>
+    <string name="admin_action_edit_server">Düzenle</string>
+    <string name="admin_edit_server_title">Sunucuyu Düzenle</string>
+    <string name="admin_server_updated_toast">Sunucu güncellendi</string>
+    <string name="admin_action_bulk_edit">Toplu Düzenle</string>
+    <string name="admin_bulk_edit_title">Toplu Sunucu Düzenle</string>
+    <string name="admin_bulk_edit_group_label">Kullanıcı veya Grup Seç</string>
+    <string name="admin_bulk_edit_base_name_label">Ortak Sunucu Adı (İsteğe Bağlı)</string>
+    <string name="admin_bulk_edit_base_name_hint">Boş bırakılırsa tek tek düzenleyebilirsin</string>
+    <string name="admin_bulk_edit_apply_flag">Ülke bayrağını seçili gruptaki tüm sunuculara uygula</string>
+    <string name="admin_bulk_edit_per_row_hint">İsimleri tek tek güncelle:</string>
+    <string name="admin_bulk_edit_success">%1$d sunucu güncellendi</string>
 </resources>
