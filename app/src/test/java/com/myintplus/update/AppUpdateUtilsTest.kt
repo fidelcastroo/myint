@@ -148,12 +148,12 @@ class AppUpdateUtilsTest {
     }
 
     @Test
-    fun shouldClearLockOnSignOutClearsOnlyUserScope() {
+    fun shouldClearLockOnSignOutAlwaysClearsForLoginAndAdminRecovery() {
         assertTrue(AppUpdateUtils.shouldClearLockOnSignOut("user"))
         assertTrue(AppUpdateUtils.shouldClearLockOnSignOut("USER"))
-        assertFalse(AppUpdateUtils.shouldClearLockOnSignOut("all"))
-        assertFalse(AppUpdateUtils.shouldClearLockOnSignOut(""))
-        assertFalse(AppUpdateUtils.shouldClearLockOnSignOut(null))
+        assertTrue(AppUpdateUtils.shouldClearLockOnSignOut("all"))
+        assertTrue(AppUpdateUtils.shouldClearLockOnSignOut(""))
+        assertTrue(AppUpdateUtils.shouldClearLockOnSignOut(null))
     }
 
     @Test
@@ -330,5 +330,107 @@ class AppUpdateUtilsTest {
         assertFalse(AppUpdateUtils.isRuleCoveredByExemption(249, temporary))
         assertFalse(AppUpdateUtils.isRuleCoveredByExemption(248, temporary.copy(isActive = false)))
         assertFalse(AppUpdateUtils.isRuleCoveredByExemption(248, null))
+    }
+
+    @Test
+    fun signedOutEmptyOrNullEmailClearsLockEvenWhenAllScopeRuleExists() {
+        assertEquals(UpdateCheckDecision.CLEAR_SIGNED_OUT, AppUpdateUtils.decideUpdateCheck(null, isVerifiedAdmin = false))
+        assertEquals(UpdateCheckDecision.CLEAR_SIGNED_OUT, AppUpdateUtils.decideUpdateCheck("", isVerifiedAdmin = false))
+        assertEquals(UpdateCheckDecision.CLEAR_SIGNED_OUT, AppUpdateUtils.decideUpdateCheck("   ", isVerifiedAdmin = false))
+        assertFalse(
+            AppUpdateUtils.shouldKeepLockOnAppReopen(
+                userEmail = null,
+                isVerifiedAdmin = false,
+                lockedVersionCode = 999,
+                currentVersionCode = 247,
+            )
+        )
+        assertFalse(
+            AppUpdateUtils.shouldKeepLockOnAppReopen(
+                userEmail = "   ",
+                isVerifiedAdmin = false,
+                lockedVersionCode = 999,
+                currentVersionCode = 247,
+            )
+        )
+    }
+
+    @Test
+    fun normalUserLockPersistsAcrossAppReopenUntilUpdated() {
+        assertEquals(
+            UpdateCheckDecision.CHECK_REMOTE,
+            AppUpdateUtils.decideUpdateCheck("user@example.com", isVerifiedAdmin = false),
+        )
+        assertTrue(
+            AppUpdateUtils.shouldKeepLockOnAppReopen(
+                userEmail = "user@example.com",
+                isVerifiedAdmin = false,
+                lockedVersionCode = 248,
+                currentVersionCode = 247,
+            )
+        )
+        assertFalse(
+            AppUpdateUtils.shouldKeepLockOnAppReopen(
+                userEmail = "user@example.com",
+                isVerifiedAdmin = false,
+                lockedVersionCode = 248,
+                currentVersionCode = 248,
+            )
+        )
+    }
+
+    @Test
+    fun verifiedAdminAlwaysClearsLock() {
+        assertEquals(
+            UpdateCheckDecision.CLEAR_ADMIN,
+            AppUpdateUtils.decideUpdateCheck("admin@example.com", isVerifiedAdmin = true),
+        )
+        assertFalse(
+            AppUpdateUtils.shouldKeepLockOnAppReopen(
+                userEmail = "admin@example.com",
+                isVerifiedAdmin = true,
+                lockedVersionCode = 999,
+                currentVersionCode = 247,
+            )
+        )
+    }
+
+    @Test
+    fun forceTrueAlwaysBypassesCooldown() {
+        val now = 100_000L
+        val justChecked = 99_500L
+        assertTrue(AppUpdateUtils.shouldSkipCheckForCooldown(force = false, lastCheckAtMs = justChecked, nowMs = now, cooldownMs = 10_000L))
+        assertFalse(AppUpdateUtils.shouldSkipCheckForCooldown(force = false, lastCheckAtMs = 89_000L, nowMs = now, cooldownMs = 10_000L))
+        assertFalse(AppUpdateUtils.shouldSkipCheckForCooldown(force = true, lastCheckAtMs = justChecked, nowMs = now, cooldownMs = 10_000L))
+    }
+
+    @Test
+    fun versionCardShowsCodesOnlyWhenVersionNamesMatchAndAdminWarningsDetectMismatches() {
+        assertTrue(AppUpdateUtils.shouldShowVersionCodesInCard("2.4.8", "v2.4.8"))
+        assertFalse(AppUpdateUtils.shouldShowVersionCodesInCard("2.4.7", "v2.4.8"))
+        assertEquals("2.4.8 (247)", AppUpdateUtils.formatVersionWithCode("2.4.8", 247))
+        assertEquals("2.4.8 (248)", AppUpdateUtils.formatVersionWithCode("v2.4.8", 248))
+
+        val warnings = AppUpdateUtils.evaluateAdminVersionWarnings(
+            installedVersionName = "2.4.8",
+            installedVersionCode = 248,
+            enteredTagName = "v2.4.8",
+            enteredMinVersionCode = 248,
+            githubDraftVersionCode = 249,
+        )
+        assertTrue(warnings.sameTagAsInstalled)
+        assertTrue(warnings.codeNotNewerThanInstalled)
+        assertTrue(warnings.codeMismatchWithGitHub)
+
+        val clean = AppUpdateUtils.evaluateAdminVersionWarnings(
+            installedVersionName = "2.4.7",
+            installedVersionCode = 247,
+            enteredTagName = "v2.4.8",
+            enteredMinVersionCode = 248,
+            githubDraftVersionCode = 248,
+        )
+        assertFalse(clean.sameTagAsInstalled)
+        assertFalse(clean.codeNotNewerThanInstalled)
+        assertFalse(clean.codeMismatchWithGitHub)
     }
 }

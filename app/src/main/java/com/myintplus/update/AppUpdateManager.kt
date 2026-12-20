@@ -27,6 +27,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -58,7 +60,8 @@ object AppUpdateManager {
     private const val LATEST_RELEASE_API_URL =
         "https://api.github.com/repos/fidelcastroo/myint/releases/latest"
 
-    private const val CHECK_COOLDOWN_MS = 60L * 1000L
+    private const val CHECK_COOLDOWN_MS = 10L * 1000L
+    const val FOREGROUND_POLL_INTERVAL_MS = 20L * 1000L
     private const val CONNECT_TIMEOUT_MS = 15_000
     private const val READ_TIMEOUT_MS = 30_000
     private const val MAX_REDIRECT_HOPS = 5
@@ -87,6 +90,8 @@ object AppUpdateManager {
     private val _uiState = MutableStateFlow<UpdateUiState>(UpdateUiState.Hidden)
     val uiState: StateFlow<UpdateUiState> = _uiState.asStateFlow()
 
+    private val checkMutex = Mutex()
+
     @Volatile
     private var checkJob: Job? = null
 
@@ -114,25 +119,57 @@ object AppUpdateManager {
 
     /**
      * Multi-process safe check used by UI, LauncherManager, services, and toggle receivers.
-     * Automatically clears stale locks after the app has been updated or when signed in as admin.
+     * Returns false and clears stale locks when signed out, verified admin, updated, or mismatched user-scoped lock.
      */
     fun isMandatoryUpdateLocked(): Boolean {
         val mmkv = runCatching { storage() }.getOrNull() ?: return false
-        if (isVerifiedAdminSession()) {
-            if (mmkv.decodeBool(KEY_LOCKED, false)) {
-                clearLockAndPending(mmkv, deleteFiles = false)
+        val signedInEmail = AppUpdateUtils.normalizeEmail(MmkvManager.getSignedInEmail())
+        when (AppUpdateUtils.decideUpdateCheck(signedInEmail, isVerifiedAdminSession(signedInEmail))) {
+            UpdateCheckDecision.CLEAR_SIGNED_OUT,
+            UpdateCheckDecision.CLEAR_ADMIN -> {
+                if (mmkv.decodeBool(KEY_LOCKED, false)) {
+                    clearLockAndPending(mmkv, deleteFiles = false)
+                }
+                return false
             }
-            return false
+            UpdateCheckDecision.CHECK_REMOTE -> Unit
         }
         if (!mmkv.decodeBool(KEY_LOCKED, false)) return false
 
+        val lockedScope = mmkv.decodeString(KEY_LOCKED_SCOPE, UpdateReleaseInfo.SCOPE_ALL).orEmpty()
+        val lockedTargetEmail = AppUpdateUtils.normalizeEmail(mmkv.decodeString(KEY_LOCKED_TARGET_EMAIL, ""))
+        if (lockedScope.equals(UpdateReleaseInfo.SCOPE_USER, ignoreCase = true) &&
+            lockedTargetEmail.isNotEmpty() &&
+            lockedTargetEmail != signedInEmail
+        ) {
+            clearLockAndPending(mmkv, deleteFiles = false)
+            return false
+        }
+
         val lockedCode = mmkv.decodeInt(KEY_REQUIRED_VERSION_CODE, -1)
-        val stillRequired = lockedCode > 0 && BuildConfig.VERSION_CODE < lockedCode
+        val stillRequired = AppUpdateUtils.shouldLockForVersion(lockedCode, BuildConfig.VERSION_CODE)
         if (!stillRequired) {
             clearLockAndPending(mmkv, deleteFiles = false)
             return false
         }
         return true
+    }
+
+    /**
+     * Clears any cached mandatory update lock immediately when signed out so login/account picker
+     * and admin recovery are always accessible.
+     */
+    fun clearLockForSignedOut(context: Context) {
+        checkJob?.cancel()
+        downloadJob?.cancel()
+        val mmkv = runCatching { storage() }.getOrNull()
+        if (mmkv != null) {
+            clearLockAndPending(mmkv, deleteFiles = true)
+            mmkv.encode(KEY_LAST_CHECK_AT, 0L)
+            mmkv.sync()
+        }
+        cleanupDownloadedApksAfterUpdate(context)
+        _uiState.value = UpdateUiState.Hidden
     }
 
     /**
@@ -145,15 +182,24 @@ object AppUpdateManager {
         if (mmkv != null) {
             clearLockAndPending(mmkv, deleteFiles = false)
             mmkv.encode(KEY_LAST_CHECK_AT, 0L)
+            mmkv.sync()
         }
         cleanupDownloadedApksAfterUpdate(context)
         _uiState.value = UpdateUiState.Hidden
     }
 
     fun restoreCachedLockState(context: Context) {
-        if (isVerifiedAdminSession()) {
-            clearLockForVerifiedAdmin(context)
-            return
+        val signedInEmail = AppUpdateUtils.normalizeEmail(MmkvManager.getSignedInEmail())
+        when (AppUpdateUtils.decideUpdateCheck(signedInEmail, isVerifiedAdminSession(signedInEmail))) {
+            UpdateCheckDecision.CLEAR_SIGNED_OUT -> {
+                clearLockForSignedOut(context)
+                return
+            }
+            UpdateCheckDecision.CLEAR_ADMIN -> {
+                clearLockForVerifiedAdmin(context)
+                return
+            }
+            UpdateCheckDecision.CHECK_REMOTE -> Unit
         }
         if (hasActiveFlowState()) return
         val mmkv = runCatching { storage() }.getOrNull() ?: return
@@ -172,48 +218,41 @@ object AppUpdateManager {
     }
 
     /**
-     * Clears only user-scoped mandatory update locks on sign-out so another user signing in
-     * on the same device does not inherit them. Global ('all') locks remain active.
-     * Always re-checks with email = null so unauthenticated devices stay in sync.
+     * Clears all mandatory update locks on sign-out so the login screen is always accessible
+     * and admins can always sign in to recover. Never queries Supabase while signed out.
      */
     fun onUserSignedOut(context: Context) {
-        val mmkv = runCatching { storage() }.getOrNull() ?: return
-        val lockedScope = mmkv.decodeString(KEY_LOCKED_SCOPE, "")
-        if (AppUpdateUtils.shouldClearLockOnSignOut(lockedScope)) {
-            downloadJob?.cancel()
-            clearLockAndPending(mmkv, deleteFiles = true)
-            _uiState.value = UpdateUiState.Hidden
-        }
-        // Reset cooldown and re-check with email = null right away.
-        mmkv.encode(KEY_LAST_CHECK_AT, 0L)
-        if (!isMandatoryUpdateLocked()) {
-            cleanupDownloadedApksAfterUpdate(context)
-        }
-        checkForUpdates(context = context.applicationContext, userEmail = null, force = true)
+        clearLockForSignedOut(context.applicationContext)
     }
 
     fun checkForUpdates(context: Context, userEmail: String? = null, force: Boolean = false) {
         val appContext = context.applicationContext
         val resolvedEmail = AppUpdateUtils.normalizeEmail(userEmail ?: MmkvManager.getSignedInEmail())
-            .takeIf { it.isNotEmpty() }
-        if (isVerifiedAdminSession(resolvedEmail)) {
-            clearLockForVerifiedAdmin(appContext)
-            return
+        when (AppUpdateUtils.decideUpdateCheck(resolvedEmail, isVerifiedAdminSession(resolvedEmail))) {
+            UpdateCheckDecision.CLEAR_SIGNED_OUT -> {
+                clearLockForSignedOut(appContext)
+                return
+            }
+            UpdateCheckDecision.CLEAR_ADMIN -> {
+                clearLockForVerifiedAdmin(appContext)
+                return
+            }
+            UpdateCheckDecision.CHECK_REMOTE -> Unit
         }
         restoreCachedLockState(appContext)
         if (hasActiveFlowState()) return
         if (!force && checkJob?.isActive == true) return
-        if (force) {
-            checkJob?.cancel()
-        }
 
         val mmkv = runCatching { storage() }.getOrNull() ?: return
         val now = System.currentTimeMillis()
         val lastCheck = mmkv.decodeLong(KEY_LAST_CHECK_AT, 0L)
-        if (!force && lastCheck > 0L && (now - lastCheck) in 0 until CHECK_COOLDOWN_MS) {
+        if (AppUpdateUtils.shouldSkipCheckForCooldown(force, lastCheck, now, CHECK_COOLDOWN_MS)) {
             return
         }
 
+        if (force) {
+            checkJob?.cancel()
+        }
         checkJob = scope.launch {
             try {
                 performSupabaseRuleCheck(appContext, mmkv, resolvedEmail)
@@ -226,21 +265,46 @@ object AppUpdateManager {
     private suspend fun performSupabaseRuleCheck(
         appContext: Context,
         mmkv: MMKV,
-        userEmail: String?,
-    ) {
-        if (isVerifiedAdminSession(userEmail)) {
-            clearLockForVerifiedAdmin(appContext)
-            return
+        checkedEmail: String,
+    ) = checkMutex.withLock {
+        val preCheckEmail = AppUpdateUtils.normalizeEmail(MmkvManager.getSignedInEmail())
+        when (AppUpdateUtils.decideUpdateCheck(preCheckEmail, isVerifiedAdminSession(preCheckEmail))) {
+            UpdateCheckDecision.CLEAR_SIGNED_OUT -> {
+                clearLockForSignedOut(appContext)
+                return@withLock
+            }
+            UpdateCheckDecision.CLEAR_ADMIN -> {
+                clearLockForVerifiedAdmin(appContext)
+                return@withLock
+            }
+            UpdateCheckDecision.CHECK_REMOTE -> Unit
         }
-        if (hasActiveFlowState()) return
+        if (preCheckEmail != checkedEmail) {
+            return@withLock
+        }
+        if (hasActiveFlowState()) return@withLock
 
-        when (val result = SupabaseForcedUpdateApi.getPendingForcedUpdate(userEmail)) {
+        when (val result = SupabaseForcedUpdateApi.getPendingForcedUpdate(checkedEmail)) {
             is ForcedUpdateRpcResult.Success -> {
-                mmkv.encode(KEY_LAST_CHECK_AT, System.currentTimeMillis())
-                if (isVerifiedAdminSession(MmkvManager.getSignedInEmail())) {
-                    clearLockForVerifiedAdmin(appContext)
-                    return
+                val postCheckEmail = AppUpdateUtils.normalizeEmail(MmkvManager.getSignedInEmail())
+                when (AppUpdateUtils.decideUpdateCheck(postCheckEmail, isVerifiedAdminSession(postCheckEmail))) {
+                    UpdateCheckDecision.CLEAR_SIGNED_OUT -> {
+                        clearLockForSignedOut(appContext)
+                        return@withLock
+                    }
+                    UpdateCheckDecision.CLEAR_ADMIN -> {
+                        clearLockForVerifiedAdmin(appContext)
+                        return@withLock
+                    }
+                    UpdateCheckDecision.CHECK_REMOTE -> Unit
                 }
+                if (postCheckEmail != checkedEmail) {
+                    // Stale response for a previous account; never touch the current session's lock state.
+                    return@withLock
+                }
+
+                mmkv.encode(KEY_LAST_CHECK_AT, System.currentTimeMillis())
+                mmkv.sync()
                 val rule = result.data
                 if (rule == null) {
                     // Live HTTP 200 with no active rule (including exemptions/revocations) clears any lock.
@@ -248,15 +312,15 @@ object AppUpdateManager {
                     if (!hasActiveFlowState()) {
                         _uiState.value = UpdateUiState.Hidden
                     }
-                    return
+                    return@withLock
                 }
                 val info = AppUpdateUtils.ruleToReleaseInfo(rule)
-                if (info == null || BuildConfig.VERSION_CODE >= rule.minVersionCode) {
+                if (info == null || !AppUpdateUtils.shouldLockForVersion(rule.minVersionCode, BuildConfig.VERSION_CODE)) {
                     clearLockAndPending(mmkv, deleteFiles = false)
                     if (!hasActiveFlowState()) {
                         _uiState.value = UpdateUiState.Hidden
                     }
-                    return
+                    return@withLock
                 }
                 saveCachedReleaseInfo(mmkv, info)
                 stopActiveVpnOnLock(appContext)
@@ -267,14 +331,21 @@ object AppUpdateManager {
             }
 
             is ForcedUpdateRpcResult.MissingSchema -> {
-                mmkv.encode(KEY_LAST_CHECK_AT, System.currentTimeMillis())
-                LogUtil.w(AppConfig.TAG, "AppUpdateManager: ${result.message}")
-                restoreCachedLockState(appContext)
+                val postCheckEmail = AppUpdateUtils.normalizeEmail(MmkvManager.getSignedInEmail())
+                if (postCheckEmail == checkedEmail) {
+                    mmkv.encode(KEY_LAST_CHECK_AT, System.currentTimeMillis())
+                    mmkv.sync()
+                    LogUtil.w(AppConfig.TAG, "AppUpdateManager: ${result.message}")
+                    restoreCachedLockState(appContext)
+                }
             }
 
             is ForcedUpdateRpcResult.Error -> {
-                LogUtil.w(AppConfig.TAG, "AppUpdateManager: rule check error: ${result.message}")
-                restoreCachedLockState(appContext)
+                val postCheckEmail = AppUpdateUtils.normalizeEmail(MmkvManager.getSignedInEmail())
+                if (postCheckEmail == checkedEmail) {
+                    LogUtil.w(AppConfig.TAG, "AppUpdateManager: rule check error: ${result.message}")
+                    restoreCachedLockState(appContext)
+                }
             }
         }
     }
@@ -808,9 +879,17 @@ object AppUpdateManager {
      */
     fun onActivityResumed(activity: Activity) {
         val appContext = activity.applicationContext
-        if (isVerifiedAdminSession()) {
-            clearLockForVerifiedAdmin(appContext)
-            return
+        val signedInEmail = AppUpdateUtils.normalizeEmail(MmkvManager.getSignedInEmail())
+        when (AppUpdateUtils.decideUpdateCheck(signedInEmail, isVerifiedAdminSession(signedInEmail))) {
+            UpdateCheckDecision.CLEAR_SIGNED_OUT -> {
+                clearLockForSignedOut(appContext)
+                return
+            }
+            UpdateCheckDecision.CLEAR_ADMIN -> {
+                clearLockForVerifiedAdmin(appContext)
+                return
+            }
+            UpdateCheckDecision.CHECK_REMOTE -> Unit
         }
         val mmkv = runCatching { storage() }.getOrNull() ?: return
         if (!isMandatoryUpdateLocked()) {
@@ -930,6 +1009,7 @@ object AppUpdateManager {
         mmkv.encode(KEY_DOWNLOAD_URL, info.downloadUrl)
         mmkv.encode(KEY_ASSET_SIZE_BYTES, info.assetSizeBytes)
         mmkv.encode(KEY_EXPECTED_SHA256, info.expectedSha256Hex.orEmpty())
+        mmkv.sync()
     }
 
     private fun readCachedReleaseInfo(mmkv: MMKV): UpdateReleaseInfo? {
@@ -992,5 +1072,6 @@ object AppUpdateManager {
             }
         }
         clearPendingApkMetadata(mmkv)
+        mmkv.sync()
     }
 }

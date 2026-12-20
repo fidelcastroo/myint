@@ -902,4 +902,8 @@
     <string name="admin_fu_remove_exemption_success">Kullanıcı muafiyeti kaldırıldı.</string>
     <string name="admin_fu_missing_schema_title">Supabase Güncellemesi Gerekli</string>
     <string name="admin_fu_missing_schema_body">Zorunlu güncelleme tablosu veya RPC fonksiyonları bulunamadı. Lütfen Supabase SQL Editor içinde güncel supabase_v247_update.sql dosyasını çalıştırın.</string>
+    <string name="admin_fu_installed_version_info">Kurulu sürüm: %1$s (versionCode: %2$d)</string>
+    <string name="admin_fu_warn_same_tag">Uyarı: Hedef sürüm etiketi (%1$s) kurulu sürümle aynı.</string>
+    <string name="admin_fu_warn_code_not_newer">Uyarı: Zorunlu versionCode (%1$d), kurulu sürümden (%2$d) büyük değil.</string>
+    <string name="admin_fu_warn_code_mismatch_github">Uyarı: Girilen versionCode (%1$d), GitHub Release sürüm koduyla (%2$d) uyuşmuyor.</string>
 </resources>

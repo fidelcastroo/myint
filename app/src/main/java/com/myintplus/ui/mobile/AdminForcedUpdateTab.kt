@@ -62,6 +62,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
+import com.myintplus.BuildConfig
 import com.myintplus.R
 import com.myintplus.dto.AppUserItem
 import com.myintplus.extension.toast
@@ -121,6 +122,7 @@ internal fun AdminForcedUpdateTab(
     val featureBoxes = remember { mutableStateListOf("") }
 
     var githubWarning by remember { mutableStateOf<String?>(null) }
+    var githubDraftVersionCode by remember { mutableStateOf<Int?>(null) }
     var githubBlockedByState by remember { mutableStateOf(false) }
     var isFetchingGitHub by remember { mutableStateOf(false) }
     var githubFetchError by remember { mutableStateOf<String?>(null) }
@@ -214,6 +216,7 @@ internal fun AdminForcedUpdateTab(
             val result = AppUpdateManager.fetchLatestGitHubReleaseForAdmin()
             result.onSuccess { draft ->
                 if (draft.tagName.isNotBlank()) versionName = draft.tagName
+                githubDraftVersionCode = draft.versionCode?.takeIf { it > 0 }
                 if (draft.versionCode != null && draft.versionCode > 0) {
                     versionCodeText = draft.versionCode.toString()
                 }
@@ -424,6 +427,18 @@ internal fun AdminForcedUpdateTab(
                         )
                     }
 
+                    Text(
+                        text = stringResource(
+                            R.string.admin_fu_installed_version_info,
+                            BuildConfig.VERSION_NAME,
+                            BuildConfig.VERSION_CODE,
+                        ),
+                        color = InfoBlue,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.testTag("admin_fu_installed_version_info"),
+                    )
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -446,6 +461,44 @@ internal fun AdminForcedUpdateTab(
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("admin_fu_version_code_input"),
+                        )
+                    }
+
+                    val enteredCode = versionCodeText.trim().toIntOrNull()
+                    val versionWarnings = AppUpdateUtils.evaluateAdminVersionWarnings(
+                        installedVersionName = BuildConfig.VERSION_NAME,
+                        installedVersionCode = BuildConfig.VERSION_CODE,
+                        enteredTagName = versionName,
+                        enteredMinVersionCode = enteredCode,
+                        githubDraftVersionCode = githubDraftVersionCode,
+                    )
+                    if (versionWarnings.sameTagAsInstalled) {
+                        Text(
+                            text = stringResource(R.string.admin_fu_warn_same_tag, versionName.trim()),
+                            color = AmberAccent,
+                            fontSize = 12.sp,
+                        )
+                    }
+                    if (versionWarnings.codeNotNewerThanInstalled && enteredCode != null) {
+                        Text(
+                            text = stringResource(
+                                R.string.admin_fu_warn_code_not_newer,
+                                enteredCode,
+                                BuildConfig.VERSION_CODE,
+                            ),
+                            color = AmberAccent,
+                            fontSize = 12.sp,
+                        )
+                    }
+                    if (versionWarnings.codeMismatchWithGitHub && enteredCode != null && githubDraftVersionCode != null) {
+                        Text(
+                            text = stringResource(
+                                R.string.admin_fu_warn_code_mismatch_github,
+                                enteredCode,
+                                githubDraftVersionCode ?: 0,
+                            ),
+                            color = AmberAccent,
+                            fontSize = 12.sp,
                         )
                     }
 

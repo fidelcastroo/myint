@@ -59,12 +59,11 @@ object SupabaseForcedUpdateApi {
                 return@withContext ForcedUpdateRpcResult.Error("Supabase yapılandırılmadı")
             }
             val cleanEmail = AppUpdateUtils.normalizeEmail(userEmail)
+            if (cleanEmail.isEmpty()) {
+                return@withContext ForcedUpdateRpcResult.Success(null)
+            }
             val payload = JSONObject().apply {
-                if (cleanEmail.isNotEmpty()) {
-                    put("p_user_email", cleanEmail)
-                } else {
-                    put("p_user_email", JSONObject.NULL)
-                }
+                put("p_user_email", cleanEmail)
             }
             try {
                 NetworkClientProvider.executeSupabaseResilient(

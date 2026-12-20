@@ -68,6 +68,8 @@ open class MainActivity : HelperBaseComponentActivity() {
         MainViewModel.Factory(application)
     }
 
+    private var hasPerformedInitialUpdateCheck = false
+
     private val chooseGoogleAccountLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             if (result.resultCode == RESULT_OK) {
@@ -120,12 +122,38 @@ open class MainActivity : HelperBaseComponentActivity() {
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                AppUpdateManager.checkForUpdates(
-                    context = this@MainActivity,
-                    userEmail = MmkvManager.getSignedInEmail(),
-                )
+                val signedInEmail = MmkvManager.getSignedInEmail()
+                if (!signedInEmail.isNullOrBlank()) {
+                    AppUpdateManager.checkForUpdates(
+                        context = this@MainActivity,
+                        userEmail = signedInEmail,
+                        force = !hasPerformedInitialUpdateCheck,
+                    )
+                    hasPerformedInitialUpdateCheck = true
+                } else {
+                    AppUpdateManager.clearLockForSignedOut(this@MainActivity)
+                }
                 mainViewModel.refreshTrafficUsageSnapshot()
                 mainViewModel.onAction(MainAction.RefreshMessagingState)
+
+                while (true) {
+                    delay(AppUpdateManager.FOREGROUND_POLL_INTERVAL_MS)
+                    val activeEmail = MmkvManager.getSignedInEmail()
+                    if (activeEmail.isNullOrBlank()) {
+                        AppUpdateManager.clearLockForSignedOut(this@MainActivity)
+                        continue
+                    }
+                    val state = mainViewModel.uiState.value
+                    val isAdmin = AdminPrivacy.isVerifiedAdmin(activeEmail, state.isAdmin) &&
+                        MmkvManager.isAdminVerifiedForEmail(activeEmail)
+                    if (!isAdmin) {
+                        AppUpdateManager.checkForUpdates(
+                            context = this@MainActivity,
+                            userEmail = activeEmail,
+                            force = false,
+                        )
+                    }
+                }
             }
         }
     }
@@ -163,9 +191,11 @@ open class MainActivity : HelperBaseComponentActivity() {
     override fun ScreenContent() {
         val updateState by AppUpdateManager.uiState.collectAsStateWithLifecycle()
         val uiState by mainViewModel.uiState.collectAsStateWithLifecycle()
-        val isAdminAccount = AdminPrivacy.isVerifiedAdmin(uiState.userEmail, uiState.isAdmin) &&
+        val hasActiveSession = uiState.isSignedIn && !uiState.userEmail.isNullOrBlank()
+        val isAdminAccount = hasActiveSession &&
+            AdminPrivacy.isVerifiedAdmin(uiState.userEmail, uiState.isAdmin) &&
             MmkvManager.isAdminVerifiedForEmail(uiState.userEmail)
-        if (!isAdminAccount && updateState !is UpdateUiState.Hidden) {
+        if (hasActiveSession && !isAdminAccount && updateState !is UpdateUiState.Hidden) {
             ForcedUpdateScreen(
                 state = updateState,
                 onUpdateClick = { AppUpdateManager.startDownloadOrInstall(this) },

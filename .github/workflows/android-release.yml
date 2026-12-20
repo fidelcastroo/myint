@@ -153,9 +153,24 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          VERSION_CODE: ${{ env.VERSION_CODE }}
+          VERSION_NAME: ${{ env.VERSION_NAME }}
         run: |
           set -euo pipefail
+          echo "Building APK with VERSION_NAME=${VERSION_NAME}, VERSION_CODE=${VERSION_CODE}"
           gradle assembleDebug --no-daemon
+          BUILD_CONFIG="app/build/generated/source/buildConfig/debug/com/myintplus/BuildConfig.java"
+          if [ ! -f "${BUILD_CONFIG}" ]; then
+            echo "::error::BuildConfig.java bulunamadi: ${BUILD_CONFIG}"
+            exit 1
+          fi
+          ACTUAL_CODE=$(grep -E 'public static final int VERSION_CODE =' "${BUILD_CONFIG}" | grep -oE '[0-9]+' | head -n 1 || true)
+          ACTUAL_NAME=$(grep -E 'public static final String VERSION_NAME =' "${BUILD_CONFIG}" | sed -E 's/.*"([^"]*)".*/\1/' | head -n 1 || true)
+          echo "BuildConfig VERSION_CODE=${ACTUAL_CODE}, VERSION_NAME=${ACTUAL_NAME}"
+          if [ "${ACTUAL_CODE}" != "${VERSION_CODE}" ] || [ "${ACTUAL_NAME}" != "${VERSION_NAME}" ]; then
+            echo "::error::BuildConfig surum uyusmazligi! Beklenen: ${VERSION_NAME} (${VERSION_CODE}), Gercek: ${ACTUAL_NAME} (${ACTUAL_CODE})"
+            exit 1
+          fi
 
       - name: Prepare release asset
         run: |

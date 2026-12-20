@@ -1862,8 +1862,13 @@ AS $$
 DECLARE
     v_email text := lower(trim(coalesce(nullif(trim(auth.jwt() ->> 'email'), ''), p_user_email, '')));
 BEGIN
+    -- Never return mandatory updates (including 'all' scope) when no user email is signed in.
+    IF v_email = '' THEN
+        RETURN;
+    END IF;
+
     -- Admins are always exempt from mandatory updates regardless of active rules or exclude_admins.
-    IF v_email <> '' AND coalesce(public.check_is_admin(v_email), false) THEN
+    IF coalesce(public.check_is_admin(v_email), false) THEN
         RETURN;
     END IF;
 

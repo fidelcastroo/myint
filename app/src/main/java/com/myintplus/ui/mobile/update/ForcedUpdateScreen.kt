@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myintplus.BuildConfig
 import com.myintplus.R
+import com.myintplus.update.AppUpdateUtils
 import com.myintplus.update.UpdateReleaseInfo
 import com.myintplus.update.UpdateUiState
 import java.util.Locale
@@ -178,6 +179,22 @@ fun ForcedUpdateScreen(
 
             Spacer(modifier = Modifier.height(28.dp))
 
+            val showVersionCodes = AppUpdateUtils.shouldShowVersionCodesInCard(
+                currentVersionName = BuildConfig.VERSION_NAME,
+                targetVersionName = info.displayVersion,
+            )
+            val currentVersionLabel = if (showVersionCodes) {
+                AppUpdateUtils.formatVersionWithCode(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)
+            } else {
+                BuildConfig.VERSION_NAME
+            }
+            val targetVersionLabel = if (showVersionCodes) {
+                AppUpdateUtils.formatVersionWithCode(info.displayVersion, info.requiredVersionCode)
+            } else {
+                info.displayVersion
+            }
+            val versionFontSize = if (showVersionCodes) 19.sp else 24.sp
+
             // Version comparison card
             Surface(
                 shape = RoundedCornerShape(24.dp),
@@ -203,9 +220,9 @@ fun ForcedUpdateScreen(
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = BuildConfig.VERSION_NAME,
+                            text = currentVersionLabel,
                             color = Color.White,
-                            fontSize = 24.sp,
+                            fontSize = versionFontSize,
                             fontWeight = FontWeight.Bold,
                         )
                     }
@@ -224,12 +241,12 @@ fun ForcedUpdateScreen(
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = info.displayVersion,
+                            text = targetVersionLabel,
                             style = TextStyle(
                                 brush = Brush.linearGradient(
                                     colors = listOf(BrandBlueLight, BrandPurple),
                                 ),
-                                fontSize = 24.sp,
+                                fontSize = versionFontSize,
                                 fontWeight = FontWeight.Bold,
                             ),
                         )

@@ -514,6 +514,16 @@ class MainViewModel(
                     MmkvManager.setSignedInAccount(cleanEmail, resolvedName)
                 }
                 val verifiedAdmin = SupabaseMessagingManager.verifyIsAdminRpc(cleanEmail)
+                val isVerifiedAdmin = AdminPrivacy.isVerifiedAdmin(cleanEmail, verifiedAdmin)
+                if (isVerifiedAdmin) {
+                    com.myintplus.update.AppUpdateManager.clearLockForVerifiedAdmin(app)
+                } else {
+                    com.myintplus.update.AppUpdateManager.checkForUpdates(
+                        context = app,
+                        userEmail = cleanEmail,
+                        force = true,
+                    )
+                }
                 val syncSummary = SupabaseMessagingManager.syncAllForUser(app, postNotifications = false)
                 MessageSyncWorker.schedule(app)
                 ThemeManager.refresh()
@@ -525,7 +535,6 @@ class MainViewModel(
                 initialize()
                 val totalUsed = withContext(ioDispatcher) { MmkvManager.getEffectiveTotalUsedBytes() }
                 val quotaBytes = withContext(ioDispatcher) { MmkvManager.getUserQuotaBytes() }
-                val isVerifiedAdmin = AdminPrivacy.isVerifiedAdmin(cleanEmail, verifiedAdmin)
                 _uiState.update {
                     it.copy(
                         isSignedIn = true,
@@ -537,15 +546,6 @@ class MainViewModel(
                         quotaBytes = quotaBytes,
                         isAdmin = isVerifiedAdmin,
                         unreadMessagesCount = syncSummary.unreadCount,
-                    )
-                }
-                if (isVerifiedAdmin) {
-                    com.myintplus.update.AppUpdateManager.clearLockForVerifiedAdmin(app)
-                } else {
-                    com.myintplus.update.AppUpdateManager.checkForUpdates(
-                        context = app,
-                        userEmail = cleanEmail,
-                        force = true,
                     )
                 }
                 if (result is CloudSyncResult.Error) {

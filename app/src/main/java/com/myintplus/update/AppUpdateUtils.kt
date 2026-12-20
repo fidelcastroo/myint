@@ -45,6 +45,18 @@ data class ParsedEmailList(
     val invalidTokens: List<String>,
 )
 
+enum class UpdateCheckDecision {
+    CLEAR_SIGNED_OUT,
+    CLEAR_ADMIN,
+    CHECK_REMOTE,
+}
+
+data class AdminVersionWarnings(
+    val sameTagAsInstalled: Boolean,
+    val codeNotNewerThanInstalled: Boolean,
+    val codeMismatchWithGitHub: Boolean,
+)
+
 object AppUpdateUtils {
 
     private val SEMVER_REGEX = Regex("""^[vV]?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$""")
@@ -89,11 +101,82 @@ object AppUpdateUtils {
     }
 
     /**
-     * When a user signs out, only a user-targeted lock should be cleared so another account
-     * signing in on the same device does not inherit it; 'all'-scoped locks always stay active.
+     * Always clears any cached mandatory update lock on sign-out so the login screen
+     * and admin recovery are never blocked when no account is signed in.
      */
-    fun shouldClearLockOnSignOut(lockedScope: String?): Boolean {
-        return lockedScope.equals(UpdateReleaseInfo.SCOPE_USER, ignoreCase = true)
+    fun shouldClearLockOnSignOut(@Suppress("UNUSED_PARAMETER") lockedScope: String?): Boolean = true
+
+    fun decideUpdateCheck(userEmail: String?, isVerifiedAdmin: Boolean): UpdateCheckDecision {
+        val clean = normalizeEmail(userEmail)
+        if (clean.isEmpty()) return UpdateCheckDecision.CLEAR_SIGNED_OUT
+        if (isVerifiedAdmin) return UpdateCheckDecision.CLEAR_ADMIN
+        return UpdateCheckDecision.CHECK_REMOTE
+    }
+
+    fun shouldLockForVersion(requiredVersionCode: Int, currentVersionCode: Int): Boolean {
+        return requiredVersionCode > 0 && currentVersionCode < requiredVersionCode
+    }
+
+    fun shouldKeepLockOnAppReopen(
+        userEmail: String?,
+        isVerifiedAdmin: Boolean,
+        lockedVersionCode: Int,
+        currentVersionCode: Int,
+    ): Boolean {
+        if (decideUpdateCheck(userEmail, isVerifiedAdmin) != UpdateCheckDecision.CHECK_REMOTE) {
+            return false
+        }
+        return shouldLockForVersion(lockedVersionCode, currentVersionCode)
+    }
+
+    fun shouldSkipCheckForCooldown(
+        force: Boolean,
+        lastCheckAtMs: Long,
+        nowMs: Long,
+        cooldownMs: Long,
+    ): Boolean {
+        if (force) return false
+        return lastCheckAtMs > 0L && (nowMs - lastCheckAtMs) in 0 until cooldownMs
+    }
+
+    fun shouldShowVersionCodesInCard(
+        currentVersionName: String,
+        targetVersionName: String,
+    ): Boolean {
+        val cur = formatDisplayVersion(currentVersionName)
+        val target = formatDisplayVersion(targetVersionName)
+        return cur.isNotEmpty() && cur.equals(target, ignoreCase = true)
+    }
+
+    fun formatVersionWithCode(versionName: String, versionCode: Int?): String {
+        val clean = formatDisplayVersion(versionName)
+        return if (versionCode != null && versionCode > 0) "$clean ($versionCode)" else clean
+    }
+
+    fun evaluateAdminVersionWarnings(
+        installedVersionName: String,
+        installedVersionCode: Int,
+        enteredTagName: String,
+        enteredMinVersionCode: Int?,
+        githubDraftVersionCode: Int?,
+    ): AdminVersionWarnings {
+        val cleanEntered = formatDisplayVersion(enteredTagName)
+        val cleanInstalled = formatDisplayVersion(installedVersionName)
+        val sameTag = cleanEntered.isNotEmpty() &&
+            cleanEntered.equals(cleanInstalled, ignoreCase = true)
+        val codeNotNewer = enteredMinVersionCode != null &&
+            enteredMinVersionCode > 0 &&
+            enteredMinVersionCode <= installedVersionCode
+        val codeMismatch = enteredMinVersionCode != null &&
+            enteredMinVersionCode > 0 &&
+            githubDraftVersionCode != null &&
+            githubDraftVersionCode > 0 &&
+            enteredMinVersionCode != githubDraftVersionCode
+        return AdminVersionWarnings(
+            sameTagAsInstalled = sameTag,
+            codeNotNewerThanInstalled = codeNotNewer,
+            codeMismatchWithGitHub = codeMismatch,
+        )
     }
 
     fun parseSemanticVersion(raw: String?): SemanticVersion? {
