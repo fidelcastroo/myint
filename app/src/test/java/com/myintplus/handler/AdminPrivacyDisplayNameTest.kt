@@ -9,15 +9,15 @@ class AdminPrivacyDisplayNameTest {
 
     @Test
     fun artificialEmailPrefix_isRejected() {
-        assertTrue(AdminPrivacy.isArtificialEmailPrefix("anonimacconntx", "anonimacconntx@gmail.com"))
-        assertTrue(AdminPrivacy.isArtificialEmailPrefix("dilanpilatin5", "dilanpilatin5@gmail.com"))
-        assertEquals("", AdminPrivacy.resolveRealDisplayName("anonimacconntx", "anonimacconntx@gmail.com"))
-        assertEquals("", AdminPrivacy.resolveRealDisplayName("dilanpilatin5@gmail.com", "dilanpilatin5@gmail.com"))
+        assertTrue(AdminPrivacy.isArtificialEmailPrefix("test.user", "test.user@example.com"))
+        assertTrue(AdminPrivacy.isArtificialEmailPrefix("demo.account1", "demo.account1@example.com"))
+        assertEquals("", AdminPrivacy.resolveRealDisplayName("test.user", "test.user@example.com"))
+        assertEquals("", AdminPrivacy.resolveRealDisplayName("demo.account1@example.com", "demo.account1@example.com"))
     }
 
     @Test
     fun realDisplayName_isPreserved() {
-        assertFalse(AdminPrivacy.isArtificialEmailPrefix("Dilan Pilatin", "dilanpilatin5@gmail.com"))
-        assertEquals("Dilan Pilatin", AdminPrivacy.resolveRealDisplayName("Dilan Pilatin", "dilanpilatin5@gmail.com"))
+        assertFalse(AdminPrivacy.isArtificialEmailPrefix("Örnek Kullanıcı", "test.user@example.com"))
+        assertEquals("Örnek Kullanıcı", AdminPrivacy.resolveRealDisplayName("Örnek Kullanıcı", "test.user@example.com"))
     }
 }

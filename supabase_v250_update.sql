@@ -8,8 +8,7 @@
 -- =============================================================================
 
 -- 1. Optional ISO 3166-1 alpha-2 country flag code for managed_servers
-ALTER TABLE public.managed_servers
-    ADD COLUMN IF NOT EXISTS country_code text NULL;
+ALTER TABLE public.managed_servers ADD COLUMN IF NOT EXISTS country_code text;
 
 -- 2. Canonical URI helper: strips all whitespace and #fragment remarks
 CREATE OR REPLACE FUNCTION public._canonical_server_uri(p_uri text)

@@ -1622,7 +1622,7 @@ object SupabaseMessagingManager {
             rpcErr.contains("PGRST202", ignoreCase = true) ||
             rpcErr.contains("Could not find the function", ignoreCase = true)
         if (!isMissingRpc) {
-            return@withContext MessagingOpResult.Error(rpcErr)
+            return@withContext MessagingOpResult.Error(formatSchemaErrorIfApplicable(rpcErr))
         }
 
         val base = "${CloudSyncConfig.SUPABASE_URL}/rest/v1/${CloudSyncConfig.TABLE_APP_USERS}"
@@ -1724,7 +1724,7 @@ object SupabaseMessagingManager {
             rpcErr.contains("PGRST202", ignoreCase = true) ||
             rpcErr.contains("Could not find the function", ignoreCase = true)
         if (!isMissingRpc) {
-            return@withContext MessagingOpResult.Error(rpcErr)
+            return@withContext MessagingOpResult.Error(formatSchemaErrorIfApplicable(rpcErr))
         }
         val nowIso = MessagingFormatter.toIsoUtcString(System.currentTimeMillis())
         val updateJson = JsonObject().apply {
@@ -1791,7 +1791,7 @@ object SupabaseMessagingManager {
             rpcErr.contains("PGRST202", ignoreCase = true) ||
             rpcErr.contains("Could not find the function", ignoreCase = true)
         if (!isMissingRpc) {
-            return@withContext Result.failure(IllegalStateException(rpcErr))
+            return@withContext Result.failure(IllegalStateException(formatSchemaErrorIfApplicable(rpcErr)))
         }
         var count = 0
         val nowIso = MessagingFormatter.toIsoUtcString(System.currentTimeMillis())
@@ -1837,7 +1837,7 @@ object SupabaseMessagingManager {
             rpcErr.contains("PGRST202", ignoreCase = true) ||
             rpcErr.contains("Could not find the function", ignoreCase = true)
         if (!isMissingRpc) {
-            return@withContext MessagingOpResult.Error(rpcErr)
+            return@withContext MessagingOpResult.Error(formatSchemaErrorIfApplicable(rpcErr))
         }
         val patchBody = JsonObject().apply {
             addProperty("display_name", cleanName)
@@ -2205,15 +2205,16 @@ object SupabaseMessagingManager {
                 rpcAttempt.contains("PGRST202", ignoreCase = true) ||
                 rpcAttempt.contains("Could not find the function", ignoreCase = true)
             if (!isMissingRpc) {
-                return@withContext Result.failure(IllegalStateException(rpcAttempt))
+                return@withContext Result.failure(IllegalStateException(formatSchemaErrorIfApplicable(rpcAttempt)))
             }
 
-            // Fallback path only when SQL migration hasn't added admin_batch_upsert_servers yet
+            // Fallback path only when SQL migration hasn't added admin_batch_upsert_servers yet.
+            // Match strictly by URI (never server_name) so distinct servers sharing a name are preserved.
             nonEmpty.forEachIndexed { idx, entry ->
                 val serverName = entry.serverName.orEmpty()
                 val checkUrl = "${CloudSyncConfig.SUPABASE_URL}/rest/v1/${CloudSyncConfig.TABLE_MANAGED_SERVERS}" +
                     "?target_email=ilike.${encodeQueryValue(cleanTarget)}" +
-                    "&or=(vless_uri.eq.${encodeQueryValue(entry.rawUri)},server_name.eq.${encodeQueryValue(serverName)})" +
+                    "&vless_uri=eq.${encodeQueryValue(entry.rawUri)}" +
                     "&select=id&limit=1"
                 val existingId = getJsonArray(checkUrl)
                     ?.takeIf { it.size() > 0 }
@@ -2246,6 +2247,12 @@ object SupabaseMessagingManager {
                     )
                 } else {
                     postRow(CloudSyncConfig.TABLE_MANAGED_SERVERS, fullPayload)
+                }
+
+                if (upsertRes is MessagingOpResult.Error &&
+                    upsertRes.message == COUNTRY_CODE_SCHEMA_ERROR_TR
+                ) {
+                    return@withContext Result.failure(IllegalStateException(COUNTRY_CODE_SCHEMA_ERROR_TR))
                 }
 
                 if (upsertRes is MessagingOpResult.Error &&
@@ -2523,6 +2530,21 @@ object SupabaseMessagingManager {
 
     // ---------- REST Helpers & JSON Parsers ----------
 
+    internal const val COUNTRY_CODE_SCHEMA_ERROR_TR =
+        "Veritabanında country_code sütunu eksik. GitHub'daki supabase_v250_update.sql dosyasını Supabase SQL Editor'de çalıştırın."
+
+    internal fun formatSchemaErrorIfApplicable(rawMessage: String): String {
+        val lower = rawMessage.lowercase(java.util.Locale.ROOT)
+        val isCountryCodeMissing = lower.contains("country_code") && (
+            lower.contains("pgrst204") ||
+                lower.contains("schema cache") ||
+                lower.contains("could not find") ||
+                lower.contains("does not exist") ||
+                lower.contains("column")
+            )
+        return if (isCountryCodeMissing) COUNTRY_CODE_SCHEMA_ERROR_TR else rawMessage
+    }
+
     private fun parseSupabaseError(respBody: String, code: Int): String {
         val trimmed = respBody.trim()
         if (trimmed.isNotEmpty()) {
@@ -2535,8 +2557,8 @@ object SupabaseMessagingManager {
                         .firstOrNull()
                 } else null
             }.getOrNull()
-            if (!parsedMsg.isNullOrBlank()) return parsedMsg
-            return trimmed
+            if (!parsedMsg.isNullOrBlank()) return formatSchemaErrorIfApplicable(parsedMsg)
+            return formatSchemaErrorIfApplicable(trimmed)
         }
         return "HTTP $code"
     }
@@ -2567,9 +2589,11 @@ object SupabaseMessagingManager {
     private fun fetchAdminManagedServers(): List<ManagedServerItem> {
         val base = "${CloudSyncConfig.SUPABASE_URL}/rest/v1/${CloudSyncConfig.TABLE_MANAGED_SERVERS}"
         val primary = getJsonArrayDetailed(
-            "$base?select=id,updated_at,target_email,server_name,vless_uri,raw_uri,expires_at,is_updated_badge,expiry_notified,is_public,sort_order&order=updated_at.desc"
+            "$base?select=id,updated_at,target_email,server_name,vless_uri,raw_uri,expires_at,is_updated_badge,expiry_notified,is_public,sort_order,country_code&order=updated_at.desc"
         )
         val array = primary.array ?: getJsonArray(
+            "$base?select=id,updated_at,target_email,server_name,vless_uri,raw_uri,expires_at,is_updated_badge,expiry_notified,is_public,sort_order&order=updated_at.desc"
+        ) ?: getJsonArray(
             "$base?select=id,updated_at,target_email,server_name,vless_uri,expires_at,is_updated_badge,expiry_notified&order=updated_at.desc"
         ) ?: return emptyList()
         return deduplicateManagedServers(parseManagedServers(array))
@@ -2645,11 +2669,19 @@ object SupabaseMessagingManager {
         val encodedPublic = encodeQueryValue(AppConfig.PUBLIC_SERVER_TARGET_EMAIL)
         val primary = getJsonArrayDetailed(
             "$base?or=(is_public.eq.true,target_email.ilike.$encodedPublic)" +
-                "&select=id,updated_at,target_email,server_name,vless_uri,raw_uri,expires_at,is_updated_badge,expiry_notified,is_public,sort_order" +
+                "&select=id,updated_at,target_email,server_name,vless_uri,raw_uri,expires_at,is_updated_badge,expiry_notified,is_public,sort_order,country_code" +
                 "&order=sort_order.asc,updated_at.desc"
         )
         if (primary.array != null) {
             return deduplicateManagedServers(parseManagedServers(primary.array)).map { it.copy(isPublic = true) } to null
+        }
+        val midFallback = getJsonArrayDetailed(
+            "$base?or=(is_public.eq.true,target_email.ilike.$encodedPublic)" +
+                "&select=id,updated_at,target_email,server_name,vless_uri,raw_uri,expires_at,is_updated_badge,expiry_notified,is_public,sort_order" +
+                "&order=sort_order.asc,updated_at.desc"
+        )
+        if (midFallback.array != null) {
+            return deduplicateManagedServers(parseManagedServers(midFallback.array)).map { it.copy(isPublic = true) } to null
         }
         val fallback = getJsonArrayDetailed(
             "$base?target_email=ilike.$encodedPublic" +
@@ -2667,11 +2699,22 @@ object SupabaseMessagingManager {
         val base = "${CloudSyncConfig.SUPABASE_URL}/rest/v1/${CloudSyncConfig.TABLE_MANAGED_SERVERS}"
         val primary = getJsonArrayDetailed(
             "$base?target_email=ilike.$encoded" +
-                "&select=id,updated_at,target_email,server_name,vless_uri,raw_uri,expires_at,is_updated_badge,expiry_notified,is_public,sort_order" +
+                "&select=id,updated_at,target_email,server_name,vless_uri,raw_uri,expires_at,is_updated_badge,expiry_notified,is_public,sort_order,country_code" +
                 "&order=updated_at.desc"
         )
         if (primary.array != null) {
             val items = deduplicateManagedServers(parseManagedServers(primary.array)).filter {
+                !it.isPublic && !it.targetEmail.equals(AppConfig.PUBLIC_SERVER_TARGET_EMAIL, ignoreCase = true)
+            }
+            return items to null
+        }
+        val midFallback = getJsonArrayDetailed(
+            "$base?target_email=ilike.$encoded" +
+                "&select=id,updated_at,target_email,server_name,vless_uri,raw_uri,expires_at,is_updated_badge,expiry_notified,is_public,sort_order" +
+                "&order=updated_at.desc"
+        )
+        if (midFallback.array != null) {
+            val items = deduplicateManagedServers(parseManagedServers(midFallback.array)).filter {
                 !it.isPublic && !it.targetEmail.equals(AppConfig.PUBLIC_SERVER_TARGET_EMAIL, ignoreCase = true)
             }
             return items to null

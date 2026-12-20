@@ -999,7 +999,7 @@
     <string name="drawer_account_fallback_title">Google Hesabı</string>
     <string name="display_name_edit_title">Ad Soyad Düzenle</string>
     <string name="display_name_field_label">Ad Soyad</string>
-    <string name="display_name_field_hint">Örn: Dilan Pilatin</string>
+    <string name="display_name_field_hint">Enter your full name</string>
     <string name="display_name_saved_toast">Ad Soyad kaydedildi</string>
     <string name="display_name_invalid_toast">Lütfen geçerli bir Ad Soyad girin</string>
 

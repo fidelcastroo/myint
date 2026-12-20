@@ -41,7 +41,7 @@ object AdminPrivacy {
 
     /**
      * Detects artificial display names synthesized from an email's local part
-     * (e.g., "anonimacconntx" from "anonimacconntx@gmail.com", "dilanpilatin5" from "dilanpilatin5@gmail.com").
+     * (e.g., "test.user" from "test.user@example.com", "demo.account1" from "demo.account1@example.com").
      */
     fun isArtificialEmailPrefix(displayName: String?, email: String?): Boolean {
         val cleanName = displayName?.trim().orEmpty()

@@ -186,7 +186,7 @@ fun GroupPagerPage(
         mainViewModel.serverGroupState(groupId)
     }
     val groupState by groupStateFlow.collectAsStateWithLifecycle()
-    val canReorder = groupState.canReorder(groupId, searchQuery)
+    val canReorder = false // Deterministic TR-first & base-name sorting owns server order
     val groupLocateTarget = locateTarget?.takeIf { it.groupId == groupId }
     val actions = remember(
         onSelectServer,
@@ -283,7 +283,7 @@ private fun ServerListPage(
     val cardBorder = remember(themeStyle) {
         if (themeStyle.isThemed) BorderStroke(1.dp, themeStyle.cardBorder) else null
     }
-    if (doubleColumnDisplay) {
+    if (false && doubleColumnDisplay) {
         val reorderableGridState = if (canReorder) {
             rememberReorderableLazyGridState(gridState) { from, to ->
                 move(from.key, to.key)
@@ -626,7 +626,7 @@ private fun FavoriteStarButton(
     Box(
         modifier = Modifier
             .minimumInteractiveComponentSize()
-            .size(30.dp)
+            .size(36.dp)
             .clip(CircleShape)
             .clickable(onClick = onClick)
             .testTag("server_favorite_${guid}"),
@@ -895,26 +895,35 @@ private fun ServerListItem(
                             guid = row.guid,
                             onClick = { actions.toggleFavorite(row.profile) },
                         )
-                        if (durationInfo != null) {
-                            val badgeBg = if (durationInfo.isExpired) {
-                                IosRed.copy(alpha = 0.18f)
-                            } else {
-                                IosGreen.copy(alpha = 0.16f)
+                    }
+                    if (durationInfo != null || (row.isUpdatedBadge && !isExpired)) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            if (durationInfo != null) {
+                                val badgeBg = if (durationInfo.isExpired) {
+                                    IosRed.copy(alpha = 0.18f)
+                                } else {
+                                    IosGreen.copy(alpha = 0.16f)
+                                }
+                                val badgeFg = if (durationInfo.isExpired) IosRed else IosGreen
+                                ServerBadgePill(
+                                    text = durationInfo.formattedLabel,
+                                    bgColor = badgeBg,
+                                    fgColor = badgeFg,
+                                )
                             }
-                            val badgeFg = if (durationInfo.isExpired) IosRed else IosGreen
-                            ServerBadgePill(
-                                text = durationInfo.formattedLabel,
-                                bgColor = badgeBg,
-                                fgColor = badgeFg,
-                            )
-                        }
-                        if (row.isUpdatedBadge && !isExpired) {
-                            ServerBadgePill(
-                                text = stringResource(R.string.server_badge_updated),
-                                bgColor = IosGreen.copy(alpha = 0.18f),
-                                fgColor = IosGreen,
-                                modifier = Modifier.testTag("server_updated_badge_${row.guid}"),
-                            )
+                            if (row.isUpdatedBadge && !isExpired) {
+                                ServerBadgePill(
+                                    text = stringResource(R.string.server_badge_updated),
+                                    bgColor = IosGreen.copy(alpha = 0.18f),
+                                    fgColor = IosGreen,
+                                    modifier = Modifier.testTag("server_updated_badge_${row.guid}"),
+                                )
+                            }
                         }
                     }
                     Spacer(modifier = Modifier.height(6.dp))

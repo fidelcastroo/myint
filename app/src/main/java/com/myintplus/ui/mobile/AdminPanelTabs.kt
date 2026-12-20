@@ -758,6 +758,9 @@ internal fun AdminServersTab(
     val sortedServers = remember(servers) {
         ServerListOrganizer.sortManagedServers(servers)
     }
+    val duplicateBadges = remember(sortedServers) {
+        ServerListOrganizer.computeManagedDuplicateBadges(sortedServers)
+    }
     val expiredCount = remember(sortedServers, now) {
         sortedServers.count { it.expiresAtMillis in 1L..now }
     }
@@ -833,7 +836,19 @@ internal fun AdminServersTab(
                 AdminEmptyHint(stringResource(R.string.admin_empty_servers))
             }
         } else {
-            items(sortedServers, key = { it.id }, contentType = { "managed_server" }) { server ->
+            items(
+                sortedServers,
+                key = { srv ->
+                    srv.id.ifBlank {
+                        "${srv.targetEmail}|${srv.isPublic}|${ServerListOrganizer.canonicalUri(srv.vlessUri)}|${srv.sortOrder}"
+                    }
+                },
+                contentType = { "managed_server" }
+            ) { server ->
+                val dupKey = server.id.ifBlank {
+                    "${server.targetEmail}|${server.isPublic}|${ServerListOrganizer.canonicalUri(server.vlessUri)}|${server.sortOrder}"
+                }
+                val dupNumber = duplicateBadges[dupKey]
                 val remaining = MessagingFormatter.formatRemainingDuration(server.expiresAtMillis)
                 val isPublicSrv = server.isPublic ||
                     server.targetEmail.equals(AppConfig.PUBLIC_SERVER_TARGET_EMAIL, ignoreCase = true)
@@ -854,15 +869,40 @@ internal fun AdminServersTab(
                                 size = 30.dp,
                             )
                         }
-                        Text(
-                            text = server.serverName,
-                            color = Color.White,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
+                        Row(
                             modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Text(
+                                text = server.serverName,
+                                color = Color.White,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f, fill = false),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (dupNumber != null) {
+                                Box(
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 22.dp, minHeight = 20.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(Color(0xFF22252E))
+                                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                                        .testTag("admin_server_dup_badge_$dupKey"),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = dupNumber.toString(),
+                                        color = Color(0xFFD5D8E2),
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
                         if (isPublicSrv) {
                             StatusPill(
                                 label = stringResource(R.string.admin_badge_public),
