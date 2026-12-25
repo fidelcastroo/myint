@@ -172,6 +172,31 @@ jobs:
             exit 1
           fi
 
+      - name: Verify APK compatibility (aapt2, apksigner, zipalign)
+        run: |
+          set -euo pipefail
+          SOURCE_APK="app/build/outputs/apk/debug/app-debug.apk"
+          if [ ! -s "${SOURCE_APK}" ]; then
+            echo "::error::Derlenen APK bulunamadi: ${SOURCE_APK}"
+            exit 1
+          fi
+          BT_DIR=$(ls -d "${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"/build-tools/* 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -z "${BT_DIR}" ]; then
+            echo "::error::Android build-tools bulunamadi."
+            exit 1
+          fi
+          echo "Using build-tools: ${BT_DIR}"
+          BADGING=$("${BT_DIR}/aapt2" dump badging "${SOURCE_APK}")
+          echo "${BADGING}" | grep -E '^(package:|sdkVersion:|targetSdkVersion:|native-code:|testOnly)' || true
+          if echo "${BADGING}" | grep -qE "testOnly"; then
+            echo "::error::APK testOnly isareti iceriyor; bazi Android cihazlarda (Redmi vb.) yuklenemez!"
+            exit 1
+          fi
+          echo "--- apksigner verify ---"
+          "${BT_DIR}/apksigner" verify --verbose --print-certs "${SOURCE_APK}"
+          echo "--- zipalign 16KB check ---"
+          "${BT_DIR}/zipalign" -c -P 16 -v 4 "${SOURCE_APK}" | tail -n 5
+
       - name: Prepare release asset
         run: |
           set -euo pipefail

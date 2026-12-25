@@ -1022,4 +1022,14 @@
     <string name="admin_bulk_edit_apply_flag">Ülke bayrağını seçili gruptaki tüm sunuculara uygula</string>
     <string name="admin_bulk_edit_per_row_hint">İsimleri tek tek güncelle:</string>
     <string name="admin_bulk_edit_success">%1$d sunucu güncellendi</string>
+    <string name="quota_used_label">Kullanılan</string>
+    <string name="quota_total_label">Toplam</string>
+    <string name="quota_remaining_label">Kalan</string>
+    <string name="quota_value_unlimited">Sınırsız</string>
+    <string name="quota_renewal_expiry_label">Yenileme / Bitiş Tarihi</string>
+    <string name="admin_server_quota_dialog_title">Sunucu Kotası Ata</string>
+    <string name="admin_server_quota_chip_none">Kota Yok (Kaldır)</string>
+    <string name="admin_server_quota_label_title">Dönem Etiketi (İsteğe Bağlı)</string>
+    <string name="admin_server_quota_label_hint">e.g. HAFTALIK, AYLIK</string>
+    <string name="admin_server_quota_saved">Sunucu kotası kaydedildi</string>
 </resources>

@@ -29,8 +29,8 @@ android {
         applicationId = "com.myintplus"
         minSdk = 24
         targetSdk = 36
-        versionCode = envVersionCode ?: 251
-        versionName = envVersionName ?: "2.5.1"
+        versionCode = envVersionCode ?: 252
+        versionName = envVersionName ?: "2.5.2"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
@@ -46,13 +46,21 @@ android {
                 storePassword = envKeystorePassword
                 keyAlias = envKeyAlias
                 keyPassword = envKeyPassword
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
             }
-        } else if (localDebugKeystore.isFile) {
+        } else {
             getByName("debug") {
-                storeFile = localDebugKeystore
-                storePassword = "android"
-                keyAlias = "androiddebugkey"
-                keyPassword = "android"
+                if (localDebugKeystore.isFile) {
+                    storeFile = localDebugKeystore
+                    storePassword = "android"
+                    keyAlias = "androiddebugkey"
+                    keyPassword = "android"
+                }
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
             }
         }
     }

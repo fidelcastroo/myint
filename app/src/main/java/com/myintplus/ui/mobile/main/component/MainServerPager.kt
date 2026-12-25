@@ -71,6 +71,7 @@ import com.myintplus.dto.entities.ServersCache
 import com.myintplus.extension.moveItem
 import com.myintplus.extension.toQuotaUsageString
 import com.myintplus.handler.AdminPrivacy
+import com.myintplus.handler.QuotaHelper
 import com.myintplus.handler.SpeedTestProgress
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ButtonDefaults
@@ -150,7 +151,11 @@ internal fun buildServerRowUiModel(
         expiresAtMillis = profile.expiresAtMillis,
         isManagedServer = profile.isManagedServer,
         isPublicServer = isPublic,
-        isUpdatedBadge = profile.isUpdatedBadge,
+        isUpdatedBadge = QuotaHelper.isUpdatedBadgeVisible(
+            isUpdatedBadge = profile.isUpdatedBadge,
+            updatedBadgeAtMillis = profile.updatedBadgeAtMillis,
+            remoteUpdatedAtMillis = profile.remoteUpdatedAtMillis,
+        ),
         expiresDateFormatted = expiresDateFormatted,
         countryCode = profile.countryCode,
         duplicateIndexBadge = duplicateIndexBadge,

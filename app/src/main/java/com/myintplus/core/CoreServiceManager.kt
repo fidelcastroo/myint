@@ -81,6 +81,9 @@ object CoreServiceManager {
 
     private var pendingCloudDownloadBytes: Long = 0L
     private var pendingCloudUploadBytes: Long = 0L
+    private var pendingCloudUsageManagedServerId: String = ""
+    private var pendingCloudUsageGuid: String = ""
+    private var pendingCloudUsageIsPublic: Boolean = false
     private var pendingCloudUsageServerName: String = ""
     private var lastCloudUsageReportTimeMs: Long = 0L
 
@@ -223,6 +226,9 @@ object CoreServiceManager {
             }
             if (pendingCloudUsageServerName.isBlank()) {
                 pendingCloudUsageServerName = config.remarks
+                pendingCloudUsageManagedServerId = config.managedServerId.orEmpty()
+                pendingCloudUsageGuid = guid
+                pendingCloudUsageIsPublic = config.isPublicServer || config.subscriptionId == AppConfig.PUBLIC_SERVERS_GROUP_ID
             }
         }
         syncSocksKeepAliveLocks(service)
@@ -538,6 +544,9 @@ object CoreServiceManager {
         var cloudDownloadToReport = 0L
         var cloudUploadToReport = 0L
         var cloudServerToReport = ""
+        var cloudManagedIdToReport = ""
+        var cloudGuidToReport = ""
+        var cloudIsPublicToReport = false
         var remainingPendingCloudBytes = 0L
 
         synchronized(trafficStatsLock) {
@@ -565,17 +574,25 @@ object CoreServiceManager {
                         totalUsedBytes = MmkvManager.getTotalUsedBytes()
                         val currentServerName = currentConfig?.remarks.orEmpty()
                         val pendingTotal = pendingCloudDownloadBytes + pendingCloudUploadBytes
-                        if (pendingTotal > 0L &&
-                            pendingCloudUsageServerName.isNotBlank() &&
-                            currentServerName.isNotBlank() &&
-                            pendingCloudUsageServerName != currentServerName
-                        ) {
+                        val currentManagedId = currentConfig?.managedServerId.orEmpty()
+                        val currentIsPublic = currentConfig?.let { it.isPublicServer || it.subscriptionId == AppConfig.PUBLIC_SERVERS_GROUP_ID } ?: false
+                        val switchedServer = pendingTotal > 0L && (
+                            (pendingCloudUsageGuid.isNotBlank() && guid != pendingCloudUsageGuid) ||
+                                (pendingCloudUsageServerName.isNotBlank() && currentServerName.isNotBlank() && pendingCloudUsageServerName != currentServerName)
+                            )
+                        if (switchedServer) {
                             cloudDownloadToReport = pendingCloudDownloadBytes
                             cloudUploadToReport = pendingCloudUploadBytes
                             cloudServerToReport = pendingCloudUsageServerName
+                            cloudManagedIdToReport = pendingCloudUsageManagedServerId
+                            cloudGuidToReport = pendingCloudUsageGuid
+                            cloudIsPublicToReport = pendingCloudUsageIsPublic
                             pendingCloudDownloadBytes = deltaDownload
                             pendingCloudUploadBytes = deltaUpload
                             pendingCloudUsageServerName = currentServerName
+                            pendingCloudUsageManagedServerId = currentManagedId
+                            pendingCloudUsageGuid = guid
+                            pendingCloudUsageIsPublic = currentIsPublic
                             lastCloudUsageReportTimeMs = System.currentTimeMillis()
                         } else {
                             pendingCloudDownloadBytes += deltaDownload
@@ -583,6 +600,11 @@ object CoreServiceManager {
                             if (currentServerName.isNotBlank()) {
                                 pendingCloudUsageServerName = currentServerName
                             }
+                            if (currentManagedId.isNotBlank()) {
+                                pendingCloudUsageManagedServerId = currentManagedId
+                            }
+                            pendingCloudUsageGuid = guid
+                            pendingCloudUsageIsPublic = currentIsPublic
                         }
                     } else if (syncDisk) {
                         MmkvManager.syncServerAffStorage()
@@ -605,6 +627,9 @@ object CoreServiceManager {
                 cloudDownloadToReport = pendingCloudDownloadBytes
                 cloudUploadToReport = pendingCloudUploadBytes
                 cloudServerToReport = pendingCloudUsageServerName.ifBlank { currentConfig?.remarks.orEmpty() }
+                cloudManagedIdToReport = pendingCloudUsageManagedServerId.ifBlank { currentConfig?.managedServerId.orEmpty() }
+                cloudGuidToReport = pendingCloudUsageGuid.ifBlank { guid.orEmpty() }
+                cloudIsPublicToReport = pendingCloudUsageIsPublic || (currentConfig?.let { it.isPublicServer || it.subscriptionId == AppConfig.PUBLIC_SERVERS_GROUP_ID } ?: false)
                 pendingCloudDownloadBytes = 0L
                 pendingCloudUploadBytes = 0L
                 lastCloudUsageReportTimeMs = now
@@ -613,23 +638,51 @@ object CoreServiceManager {
         }
 
         if ((cloudDownloadToReport + cloudUploadToReport) > 0L) {
+            val deltaTotal = cloudDownloadToReport + cloudUploadToReport
             trafficStatsScope.launch {
-                val reported = SupabaseMessagingManager.incrementUserTraffic(
-                    downloadBytes = cloudDownloadToReport,
-                    uploadBytes = cloudUploadToReport,
-                    serverName = cloudServerToReport,
-                )
-                if (reported) {
-                    MmkvManager.setRemoteUsedBytes(
-                        MmkvManager.getRemoteUsedBytes() + cloudDownloadToReport + cloudUploadToReport
+                val reported = if (cloudManagedIdToReport.isNotBlank()) {
+                    val srvOk = SupabaseMessagingManager.incrementServerTraffic(
+                        serverId = cloudManagedIdToReport,
+                        downloadBytes = cloudDownloadToReport,
+                        uploadBytes = cloudUploadToReport,
                     )
+                    if (srvOk && cloudGuidToReport.isNotBlank()) {
+                        MmkvManager.updateServerRemoteUsage(cloudGuidToReport, deltaTotal)
+                    }
+                    if (!cloudIsPublicToReport) {
+                        val userOk = SupabaseMessagingManager.incrementUserTraffic(
+                            downloadBytes = cloudDownloadToReport,
+                            uploadBytes = cloudUploadToReport,
+                            serverName = cloudServerToReport,
+                        )
+                        if (userOk) {
+                            MmkvManager.setRemoteUsedBytes(MmkvManager.getRemoteUsedBytes() + deltaTotal)
+                        }
+                        srvOk || userOk
+                    } else {
+                        srvOk
+                    }
                 } else {
+                    val userOk = SupabaseMessagingManager.incrementUserTraffic(
+                        downloadBytes = cloudDownloadToReport,
+                        uploadBytes = cloudUploadToReport,
+                        serverName = cloudServerToReport,
+                    )
+                    if (userOk) {
+                        MmkvManager.setRemoteUsedBytes(MmkvManager.getRemoteUsedBytes() + deltaTotal)
+                    }
+                    userOk
+                }
+                if (!reported) {
                     synchronized(trafficStatsLock) {
                         if (pendingCloudUsageServerName.isBlank() || pendingCloudUsageServerName == cloudServerToReport) {
                             pendingCloudDownloadBytes += cloudDownloadToReport
                             pendingCloudUploadBytes += cloudUploadToReport
                             if (pendingCloudUsageServerName.isBlank()) {
                                 pendingCloudUsageServerName = cloudServerToReport
+                                pendingCloudUsageManagedServerId = cloudManagedIdToReport
+                                pendingCloudUsageGuid = cloudGuidToReport
+                                pendingCloudUsageIsPublic = cloudIsPublicToReport
                             }
                         }
                     }
@@ -652,23 +705,51 @@ object CoreServiceManager {
         var flushDownload = 0L
         var flushUpload = 0L
         var flushServer = ""
+        var flushManagedId = ""
+        var flushGuid = ""
+        var flushIsPublic = false
         synchronized(trafficStatsLock) {
             flushDownload = pendingCloudDownloadBytes
             flushUpload = pendingCloudUploadBytes
             flushServer = pendingCloudUsageServerName.ifBlank { currentConfig?.remarks.orEmpty() }
+            flushManagedId = pendingCloudUsageManagedServerId.ifBlank { currentConfig?.managedServerId.orEmpty() }
+            flushGuid = pendingCloudUsageGuid.ifBlank { activeServerGuid.orEmpty() }
+            flushIsPublic = pendingCloudUsageIsPublic || (currentConfig?.let { it.isPublicServer || it.subscriptionId == AppConfig.PUBLIC_SERVERS_GROUP_ID } ?: false)
             pendingCloudDownloadBytes = 0L
             pendingCloudUploadBytes = 0L
             lastCloudUsageReportTimeMs = System.currentTimeMillis()
         }
         if ((flushDownload + flushUpload) > 0L) {
+            val deltaTotal = flushDownload + flushUpload
             trafficStatsScope.launch {
-                val ok = SupabaseMessagingManager.incrementUserTraffic(
-                    downloadBytes = flushDownload,
-                    uploadBytes = flushUpload,
-                    serverName = flushServer,
-                )
-                if (ok) {
-                    MmkvManager.setRemoteUsedBytes(MmkvManager.getRemoteUsedBytes() + flushDownload + flushUpload)
+                if (flushManagedId.isNotBlank()) {
+                    val srvOk = SupabaseMessagingManager.incrementServerTraffic(
+                        serverId = flushManagedId,
+                        downloadBytes = flushDownload,
+                        uploadBytes = flushUpload,
+                    )
+                    if (srvOk && flushGuid.isNotBlank()) {
+                        MmkvManager.updateServerRemoteUsage(flushGuid, deltaTotal)
+                    }
+                    if (!flushIsPublic) {
+                        val userOk = SupabaseMessagingManager.incrementUserTraffic(
+                            downloadBytes = flushDownload,
+                            uploadBytes = flushUpload,
+                            serverName = flushServer,
+                        )
+                        if (userOk) {
+                            MmkvManager.setRemoteUsedBytes(MmkvManager.getRemoteUsedBytes() + deltaTotal)
+                        }
+                    }
+                } else {
+                    val ok = SupabaseMessagingManager.incrementUserTraffic(
+                        downloadBytes = flushDownload,
+                        uploadBytes = flushUpload,
+                        serverName = flushServer,
+                    )
+                    if (ok) {
+                        MmkvManager.setRemoteUsedBytes(MmkvManager.getRemoteUsedBytes() + deltaTotal)
+                    }
                 }
             }
         }

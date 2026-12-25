@@ -47,6 +47,11 @@ data class ManagedServerItem(
     val isUpdatedBadge: Boolean = false,
     val expiryNotified: Boolean = false,
     val countryCode: String? = null,
+    val quotaBytes: Long? = null,
+    val quotaLabel: String? = null,
+    val updatedBadgeAt: String = "",
+    val updatedBadgeAtMillis: Long = 0L,
+    val serverUsedBytes: Long = 0L,
 )
 
 data class BatchServerEntry(

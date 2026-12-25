@@ -91,6 +91,10 @@ data class ProfileItem(
     var isPublicServer: Boolean = false,
     var isUpdatedBadge: Boolean = false,
     var remoteUpdatedAtMillis: Long = 0L,
+    var updatedBadgeAtMillis: Long = 0L,
+    var quotaBytes: Long? = null,
+    var quotaLabel: String? = null,
+    var serverUsedBytes: Long = 0L,
 ) {
 
     companion object {

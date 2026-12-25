@@ -371,6 +371,27 @@ class AdminViewModel : ViewModel() {
         }
     }
 
+    fun setServerQuota(
+        signedInEmail: String,
+        serverId: String,
+        quotaGb: Double?,
+        quotaLabel: String?,
+        onSuccess: () -> Unit,
+    ) {
+        runAdminOp(
+            signedInEmail = signedInEmail,
+            successRes = R.string.admin_server_quota_saved,
+            notifyGroupRefresh = true,
+            onSuccess = onSuccess,
+        ) {
+            SupabaseMessagingManager.adminSetServerQuota(
+                serverId = serverId,
+                quotaGb = quotaGb,
+                quotaLabel = quotaLabel,
+            )
+        }
+    }
+
     fun assignBatchManagedServers(
         signedInEmail: String,
         targetEmail: String?,

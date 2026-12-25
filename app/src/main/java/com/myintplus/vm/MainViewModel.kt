@@ -148,6 +148,8 @@ class MainViewModel(
         mainServiceEventChannel.close()
     }
 
+    private val initialQuotaState = MmkvManager.getSelectedEffectiveQuotaState(getSelectServer())
+
     // ---------- UI state ----------
     private val _uiState = MutableStateFlow(
         MainUiState(
@@ -159,8 +161,11 @@ class MainViewModel(
             isSignedIn = MmkvManager.isSignedIn(),
             userEmail = MmkvManager.getSignedInEmail(),
             userDisplayName = MmkvManager.getSignedInDisplayName(),
-            totalUsedBytes = MmkvManager.getEffectiveTotalUsedBytes(),
-            quotaBytes = MmkvManager.getUserQuotaBytes(),
+            totalUsedBytes = initialQuotaState.usedBytes,
+            quotaBytes = initialQuotaState.quotaBytes,
+            quotaLabel = initialQuotaState.quotaLabel,
+            selectedServerExpiresAtMillis = initialQuotaState.expiresAtMillis,
+            selectedServerIsPublic = initialQuotaState.isPublic,
             isAdmin = MmkvManager.isAdminVerifiedForEmail(MmkvManager.getSignedInEmail()),
             unreadMessagesCount = MmkvManager.getUnreadMessagesCount(),
         )
@@ -407,12 +412,16 @@ class MainViewModel(
 
     private fun refreshMessagingFromCache() {
         val email = MmkvManager.getSignedInEmail()
+        val effective = MmkvManager.getSelectedEffectiveQuotaState()
         _uiState.update {
             it.copy(
                 isAdmin = AdminPrivacy.isVerifiedAdmin(email, MmkvManager.isAdminVerifiedForEmail(email)),
                 unreadMessagesCount = MmkvManager.getUnreadMessagesCount(),
-                totalUsedBytes = MmkvManager.getEffectiveTotalUsedBytes(),
-                quotaBytes = MmkvManager.getUserQuotaBytes(),
+                totalUsedBytes = effective.usedBytes,
+                quotaBytes = effective.quotaBytes,
+                quotaLabel = effective.quotaLabel,
+                selectedServerExpiresAtMillis = effective.expiresAtMillis,
+                selectedServerIsPublic = effective.isPublic,
             )
         }
     }
@@ -445,7 +454,17 @@ class MainViewModel(
         if (showErrorToast && !summary.syncError.isNullOrBlank()) {
             toastError(getString(R.string.sync_servers_error_toast, summary.syncError))
         }
-        _uiState.update { it.copy(selectedGuid = getSelectServer()) }
+        val effectivePub = withContext(ioDispatcher) { MmkvManager.getSelectedEffectiveQuotaState() }
+        _uiState.update {
+            it.copy(
+                selectedGuid = getSelectServer(),
+                totalUsedBytes = effectivePub.usedBytes,
+                quotaBytes = effectivePub.quotaBytes,
+                quotaLabel = effectivePub.quotaLabel,
+                selectedServerExpiresAtMillis = effectivePub.expiresAtMillis,
+                selectedServerIsPublic = effectivePub.isPublic,
+            )
+        }
     }
 
     private suspend fun syncMessagingAndAdminStatus(showErrorToast: Boolean = false) {
@@ -471,15 +490,17 @@ class MainViewModel(
         if (showErrorToast && !summary.syncError.isNullOrBlank()) {
             toastError(getString(R.string.sync_servers_error_toast, summary.syncError))
         }
-        val totalUsed = withContext(ioDispatcher) { MmkvManager.getEffectiveTotalUsedBytes() }
-        val quotaBytes = withContext(ioDispatcher) { MmkvManager.getUserQuotaBytes() }
+        val effective = withContext(ioDispatcher) { MmkvManager.getSelectedEffectiveQuotaState() }
         _uiState.update {
             it.copy(
                 selectedGuid = getSelectServer(),
                 isAdmin = AdminPrivacy.isVerifiedAdmin(email, verifiedAdmin),
                 unreadMessagesCount = summary.unreadCount,
-                totalUsedBytes = totalUsed,
-                quotaBytes = quotaBytes,
+                totalUsedBytes = effective.usedBytes,
+                quotaBytes = effective.quotaBytes,
+                quotaLabel = effective.quotaLabel,
+                selectedServerExpiresAtMillis = effective.expiresAtMillis,
+                selectedServerIsPublic = effective.isPublic,
             )
         }
     }
@@ -538,8 +559,7 @@ class MainViewModel(
                 }
                 setupGroupTab(forceRefresh = true).join()
                 initialize()
-                val totalUsed = withContext(ioDispatcher) { MmkvManager.getEffectiveTotalUsedBytes() }
-                val quotaBytes = withContext(ioDispatcher) { MmkvManager.getUserQuotaBytes() }
+                val effective = withContext(ioDispatcher) { MmkvManager.getSelectedEffectiveQuotaState() }
                 _uiState.update {
                     it.copy(
                         isSignedIn = true,
@@ -547,8 +567,11 @@ class MainViewModel(
                         userDisplayName = resolvedName,
                         isAuthLoading = false,
                         authError = null,
-                        totalUsedBytes = totalUsed,
-                        quotaBytes = quotaBytes,
+                        totalUsedBytes = effective.usedBytes,
+                        quotaBytes = effective.quotaBytes,
+                        quotaLabel = effective.quotaLabel,
+                        selectedServerExpiresAtMillis = effective.expiresAtMillis,
+                        selectedServerIsPublic = effective.isPublic,
                         isAdmin = isVerifiedAdmin,
                         unreadMessagesCount = syncSummary.unreadCount,
                     )
@@ -752,6 +775,7 @@ class MainViewModel(
                 MmkvManager.setRemoteUsedBytes(0L)
                 com.myintplus.update.AppUpdateManager.onUserSignedOut(app)
             }
+            val effectiveSignedOut = withContext(ioDispatcher) { MmkvManager.getSelectedEffectiveQuotaState() }
             _uiState.update {
                 it.copy(
                     isSignedIn = false,
@@ -759,8 +783,11 @@ class MainViewModel(
                     userDisplayName = null,
                     isAuthLoading = false,
                     authError = null,
-                    totalUsedBytes = MmkvManager.getEffectiveTotalUsedBytes(),
-                    quotaBytes = null,
+                    totalUsedBytes = effectiveSignedOut.usedBytes,
+                    quotaBytes = effectiveSignedOut.quotaBytes,
+                    quotaLabel = effectiveSignedOut.quotaLabel,
+                    selectedServerExpiresAtMillis = effectiveSignedOut.expiresAtMillis,
+                    selectedServerIsPublic = effectiveSignedOut.isPublic,
                     speedTest = SpeedTestProgress(),
                     isAdmin = false,
                     unreadMessagesCount = 0,
@@ -772,8 +799,7 @@ class MainViewModel(
     fun refreshTrafficUsageSnapshot() {
         viewModelScope.launch(ioDispatcher) {
             MmkvManager.syncServerAffStorage()
-            val totalUsed = MmkvManager.getEffectiveTotalUsedBytes()
-            val quotaBytes = MmkvManager.getUserQuotaBytes()
+            val effective = MmkvManager.getSelectedEffectiveQuotaState()
             val snapshot = cacheMutex.withLock {
                 groupDataCache.mapValues { (_, servers) ->
                     servers.map { server ->
@@ -795,8 +821,11 @@ class MainViewModel(
             }
             _uiState.update {
                 it.copy(
-                    totalUsedBytes = totalUsed,
-                    quotaBytes = quotaBytes,
+                    totalUsedBytes = effective.usedBytes,
+                    quotaBytes = effective.quotaBytes,
+                    quotaLabel = effective.quotaLabel,
+                    selectedServerExpiresAtMillis = effective.expiresAtMillis,
+                    selectedServerIsPublic = effective.isPublic,
                 )
             }
             if (MmkvManager.isSignedIn()) {
@@ -918,15 +947,17 @@ class MainViewModel(
                 groupServerFlows.keys.removeAll { it !in validIds }
                 groupLoadMutexes.keys.removeAll { it !in validIds }
 
-                val totalUsed = MmkvManager.getEffectiveTotalUsedBytes()
-                val quotaBytes = MmkvManager.getUserQuotaBytes()
+                val effective = MmkvManager.getSelectedEffectiveQuotaState()
                 _uiState.update {
                     it.copy(
                         groups = groups,
                         selectedGroupId = selectedGroup,
                         selectedGuid = getSelectServer(),
-                        totalUsedBytes = totalUsed,
-                        quotaBytes = quotaBytes,
+                        totalUsedBytes = effective.usedBytes,
+                        quotaBytes = effective.quotaBytes,
+                        quotaLabel = effective.quotaLabel,
+                        selectedServerExpiresAtMillis = effective.expiresAtMillis,
+                        selectedServerIsPublic = effective.isPublic,
                     )
                 }
                 groups.forEach { mutableServerGroupState(it.id) }
@@ -1040,11 +1071,32 @@ class MainViewModel(
 
     fun updateSelectedGuid(guid: String) {
         setSelectServer(guid)
-        _uiState.update { it.copy(selectedGuid = guid) }
+        val effective = MmkvManager.getSelectedEffectiveQuotaState(guid)
+        _uiState.update {
+            it.copy(
+                selectedGuid = guid,
+                totalUsedBytes = effective.usedBytes,
+                quotaBytes = effective.quotaBytes,
+                quotaLabel = effective.quotaLabel,
+                selectedServerExpiresAtMillis = effective.expiresAtMillis,
+                selectedServerIsPublic = effective.isPublic,
+            )
+        }
     }
 
     fun refreshSelectedGuid() {
-        _uiState.update { it.copy(selectedGuid = getSelectServer()) }
+        val guid = getSelectServer()
+        val effective = MmkvManager.getSelectedEffectiveQuotaState(guid)
+        _uiState.update {
+            it.copy(
+                selectedGuid = guid,
+                totalUsedBytes = effective.usedBytes,
+                quotaBytes = effective.quotaBytes,
+                quotaLabel = effective.quotaLabel,
+                selectedServerExpiresAtMillis = effective.expiresAtMillis,
+                selectedServerIsPublic = effective.isPublic,
+            )
+        }
     }
 
     fun removeServerAndRefresh(guid: String) {

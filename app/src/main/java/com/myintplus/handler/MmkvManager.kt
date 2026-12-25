@@ -1567,15 +1567,45 @@ object MmkvManager {
     fun getEffectiveTotalUsedBytes(): Long =
         maxOf(getTotalUsedBytes(), getRemoteUsedBytes())
 
+    fun getSelectedEffectiveQuotaState(
+        guid: String? = getSelectServer(),
+        extraPendingBytes: Long = 0L,
+    ): EffectiveQuotaState {
+        val selectedGuid = guid?.takeIf { it.isNotBlank() }
+        val profile = selectedGuid?.let { decodeServerConfig(it) }
+        val localServerUsed = selectedGuid?.let { getServerUsedBytes(it) } ?: 0L
+        val isPublicGroup = profile?.subscriptionId == AppConfig.PUBLIC_SERVERS_GROUP_ID
+        val base = QuotaHelper.resolveEffectiveQuota(
+            selectedProfile = profile,
+            serverLocalUsedBytes = localServerUsed,
+            userQuotaBytes = getUserQuotaBytes(),
+            userEffectiveUsedBytes = getEffectiveTotalUsedBytes(),
+            isPublicGroup = isPublicGroup,
+        )
+        return if (extraPendingBytes > 0L) {
+            base.copy(usedBytes = base.usedBytes + extraPendingBytes.coerceAtLeast(0L))
+        } else {
+            base
+        }
+    }
+
     fun getRemainingQuotaBytes(extraPendingBytes: Long = 0L): Long? {
-        val quota = getUserQuotaBytes()?.takeIf { it > 0L } ?: return null
-        val used = getEffectiveTotalUsedBytes() + extraPendingBytes.coerceAtLeast(0L)
-        return (quota - used).coerceAtLeast(0L)
+        val state = getSelectedEffectiveQuotaState(extraPendingBytes = extraPendingBytes)
+        return state.remainingBytes
     }
 
     fun isQuotaExhausted(extraPendingBytes: Long = 0L): Boolean {
         val remaining = getRemainingQuotaBytes(extraPendingBytes) ?: return false
         return remaining <= 0L
+    }
+
+    fun updateServerRemoteUsage(guid: String, deltaBytes: Long) {
+        if (guid.isBlank() || deltaBytes <= 0L) return
+        val profile = decodeServerConfig(guid) ?: return
+        val updated = profile.copy(
+            serverUsedBytes = profile.serverUsedBytes.coerceAtLeast(0L) + deltaBytes
+        )
+        updateServerProfileInPlace(guid, updated, triggerBackup = false)
     }
 
     fun isInternetBlockerRunning(): Boolean =

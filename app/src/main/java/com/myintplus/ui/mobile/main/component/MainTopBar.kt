@@ -51,8 +51,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import com.myintplus.handler.QuotaHelper
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -79,6 +83,8 @@ fun MainTopBar(
     searchQuery: String,
     totalUsedBytes: Long = 0L,
     quotaBytes: Long? = null,
+    quotaLabel: String? = null,
+    selectedServerExpiresAtMillis: Long? = null,
     isRunning: Boolean = false,
     unreadMessagesCount: Int = 0,
     showAddButton: Boolean = false,
@@ -258,6 +264,8 @@ fun MainTopBar(
         TotalUsageSummaryCard(
             totalUsedBytes = totalUsedBytes,
             quotaBytes = quotaBytes,
+            quotaLabel = quotaLabel,
+            expiresAtMillis = selectedServerExpiresAtMillis,
             isRunning = isRunning
         )
     }
@@ -267,94 +275,166 @@ fun MainTopBar(
 private fun TotalUsageSummaryCard(
     totalUsedBytes: Long,
     quotaBytes: Long?,
+    quotaLabel: String? = null,
+    expiresAtMillis: Long? = null,
     @Suppress("UNUSED_PARAMETER") isRunning: Boolean
 ) {
     val themeStyle = LocalMyintThemeStyle.current
-    if (quotaBytes == -1L) {
+    val cardBg = if (themeStyle.isThemed) themeStyle.cardBackground else Color(0xFF14161B)
+    val cardBorder = if (themeStyle.isThemed) themeStyle.cardBorder else Color.White.copy(alpha = 0.08f)
+
+    if (quotaBytes == QuotaHelper.QUOTA_UNLIMITED_VALUE || (quotaBytes != null && quotaBytes > 0L)) {
+        val isUnlimited = quotaBytes == QuotaHelper.QUOTA_UNLIMITED_VALUE
+        val remainingBytes = if (isUnlimited) null else (quotaBytes - totalUsedBytes.coerceAtLeast(0L)).coerceAtLeast(0L)
+        val isExhausted = !isUnlimited && (remainingBytes ?: 0L) <= 0L
+        val remainingRatio = if (isUnlimited) {
+            1f
+        } else {
+            ((remainingBytes ?: 0L).toDouble() / quotaBytes.toDouble()).toFloat().coerceIn(0f, 1f)
+        }
+        val titleText = QuotaHelper.formatQuotaTitle(quotaBytes, quotaLabel)
+        val usedText = QuotaHelper.formatUsageAmount(totalUsedBytes)
+        val totalText = if (isUnlimited) {
+            stringResource(R.string.quota_value_unlimited)
+        } else {
+            QuotaHelper.formatPlanTotal(quotaBytes)
+        }
+        val expiryText = QuotaHelper.formatQuotaExpiryDate(expiresAtMillis)
+        val remainingText = if (isUnlimited) {
+            stringResource(R.string.quota_value_unlimited)
+        } else {
+            QuotaHelper.formatRemainingAmount(remainingBytes ?: 0L)
+        }
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(themeStyle.cardBackground)
-                .border(
-                    1.dp,
-                    if (themeStyle.isThemed) themeStyle.cardBorder else Color(0xFF232329),
-                    RoundedCornerShape(16.dp)
-                )
-                .padding(horizontal = 14.dp, vertical = 12.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(cardBg)
+                .border(1.dp, cardBorder, RoundedCornerShape(18.dp))
+                .padding(horizontal = 16.dp, vertical = 14.dp)
                 .testTag("quota_summary_card"),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(
-                                Color(0xFF00D4FF),
-                                Color(0xFF4F6DF5),
-                                Color(0xFFA855F7),
-                            )
-                        )
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                InfinitySymbolIcon(modifier = Modifier.size(26.dp))
-            }
-
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = stringResource(R.string.quota_unlimited_title),
-                    fontSize = 18.sp,
+                    text = titleText,
+                    fontSize = 19.sp,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = Color.White,
+                    letterSpacing = 0.2.sp,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("quota_card_title")
                 )
-                Text(
-                    text = stringResource(R.string.quota_unlimited_subtitle),
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.quota_used_label),
+                            fontSize = 11.5.sp,
+                            color = Color(0xFF9EA3B0),
+                            maxLines = 1
+                        )
+                        Text(
+                            text = usedText,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("quota_used_value")
+                        )
+                    }
+
+                    // Thin slanted "/" divider matching reference cards
+                    Canvas(
+                        modifier = Modifier
+                            .width(12.dp)
+                            .height(34.dp)
+                    ) {
+                        drawLine(
+                            color = Color(0xFF565B68),
+                            start = Offset(x = size.width * 0.85f, y = size.height * 0.08f),
+                            end = Offset(x = size.width * 0.15f, y = size.height * 0.92f),
+                            strokeWidth = 1.4.dp.toPx(),
+                            cap = StrokeCap.Round
+                        )
+                    }
+
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.quota_total_label),
+                            fontSize = 11.5.sp,
+                            color = Color(0xFF9EA3B0),
+                            maxLines = 1
+                        )
+                        Text(
+                            text = totalText,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("quota_total_value")
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(Color.White.copy(alpha = 0.11f))
                 )
+
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = stringResource(R.string.quota_renewal_expiry_label),
+                        fontSize = 11.5.sp,
+                        color = Color(0xFF9EA3B0),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = expiryText,
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("quota_expiry_value")
+                    )
+                }
             }
 
-            Column(
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.quota_spent_label),
-                    fontSize = 11.5.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
-                )
-                Text(
-                    text = totalUsedBytes.toQuotaUsageString(),
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1
-                )
-            }
+            QuotaRingIndicator(
+                isUnlimited = isUnlimited,
+                remainingRatio = remainingRatio,
+                isExhausted = isExhausted,
+                remainingText = remainingText,
+                modifier = Modifier.size(108.dp)
+            )
         }
-    } else if (quotaBytes == null || quotaBytes <= 0L) {
+    } else {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
-                .background(themeStyle.cardBackground)
-                .border(
-                    1.dp,
-                    if (themeStyle.isThemed) themeStyle.cardBorder else Color(0xFF232329),
-                    RoundedCornerShape(14.dp)
-                )
+                .background(cardBg)
+                .border(1.dp, cardBorder, RoundedCornerShape(14.dp))
                 .padding(horizontal = 14.dp, vertical = 12.dp)
                 .testTag("quota_summary_card"),
             verticalAlignment = Alignment.CenterVertically,
@@ -379,110 +459,114 @@ private fun TotalUsageSummaryCard(
                 maxLines = 1
             )
         }
-    } else {
-        val remainingBytes = (quotaBytes - totalUsedBytes).coerceAtLeast(0L)
-        val isExhausted = remainingBytes <= 0L
-        val remainingFraction = (remainingBytes.toDouble() / quotaBytes.toDouble())
-            .toFloat()
-            .coerceIn(0f, 1f)
-        val segmentCount = 20
-        val activeSegments = if (isExhausted) {
-            0
-        } else {
-            kotlin.math.ceil(remainingFraction * segmentCount).toInt().coerceIn(1, segmentCount)
+    }
+}
+
+@Composable
+private fun QuotaRingIndicator(
+    isUnlimited: Boolean,
+    remainingRatio: Float,
+    isExhausted: Boolean,
+    remainingText: String,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier.testTag("quota_ring_indicator"),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.size(108.dp)) {
+            val strokePx = 8.dp.toPx()
+            val inset = strokePx / 2f
+            val arcSize = Size(size.width - strokePx, size.height - strokePx)
+            val topLeft = Offset(inset, inset)
+            val strokeStyle = Stroke(width = strokePx, cap = StrokeCap.Butt)
+
+            if (isUnlimited) {
+                val unlimitedBrush = Brush.sweepGradient(
+                    colorStops = arrayOf(
+                        0.00f to Color(0xFF2582F7),
+                        0.28f to Color(0xFF34C7F4),
+                        0.56f to Color(0xFF8B5CF6),
+                        0.82f to Color(0xFFE33E68),
+                        1.00f to Color(0xFF2582F7),
+                    ),
+                    center = Offset(size.width / 2f, size.height / 2f)
+                )
+                rotate(degrees = -90f) {
+                    drawArc(
+                        brush = unlimitedBrush,
+                        startAngle = 0f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = strokeStyle
+                    )
+                }
+            } else {
+                // Dark grey full track
+                drawArc(
+                    color = if (isExhausted) Color(0xFF452020) else Color(0xFF2E3139),
+                    startAngle = 0f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = strokeStyle
+                )
+                if (!isExhausted && remainingRatio > 0f) {
+                    // Counter-clockwise arc from 12 o'clock: blue -> cyan -> pink-red
+                    val sweepBrush = Brush.sweepGradient(
+                        colorStops = arrayOf(
+                            0.00f to Color(0xFFE33E68),
+                            0.25f to Color(0xFF34C7F4),
+                            0.55f to Color(0xFF2582F7),
+                            0.75f to Color(0xFF2582F7),
+                            1.00f to Color(0xFFE33E68),
+                        ),
+                        center = Offset(size.width / 2f, size.height / 2f)
+                    )
+                    val sweep = -(360f * remainingRatio.coerceIn(0f, 1f))
+                    rotate(degrees = -90f) {
+                        drawArc(
+                            brush = sweepBrush,
+                            startAngle = 0f,
+                            sweepAngle = sweep,
+                            useCenter = false,
+                            topLeft = topLeft,
+                            size = arcSize,
+                            style = strokeStyle
+                        )
+                    }
+                }
+            }
         }
-        val amberCardBg = Color(0xFF1A170E)
-        val amberBorder = if (isExhausted) Color(0xFF6B2323) else Color(0xFF3A311A)
-        val amberAccent = Color(0xFFF59E0B)
-        val redAccent = Color(0xFFEF4444)
 
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(amberCardBg)
-                .border(1.dp, amberBorder, RoundedCornerShape(16.dp))
-                .padding(horizontal = 14.dp, vertical = 12.dp)
-                .testTag("quota_summary_card"),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(1.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(
-                        text = remainingBytes.toQuotaCompactString(),
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (isExhausted) redAccent else amberAccent,
-                        maxLines = 1
-                    )
-                    Text(
-                        text = stringResource(
-                            R.string.quota_remaining_detail,
-                            totalUsedBytes.toQuotaCompactString()
-                        ),
-                        fontSize = 12.sp,
-                        color = Color(0xFFD6CEB8),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(
-                            if (isExhausted) redAccent.copy(alpha = 0.18f) else Color(0xFF2B2312)
-                        )
-                        .border(
-                            1.dp,
-                            if (isExhausted) redAccent.copy(alpha = 0.6f) else Color(0xFF4D3E1C),
-                            RoundedCornerShape(8.dp)
-                        )
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
-                ) {
-                    Text(
-                        text = if (isExhausted) {
-                            stringResource(R.string.quota_exhausted_badge)
-                        } else {
-                            stringResource(R.string.quota_plan_badge, quotaBytes.toQuotaPlanGbString())
-                        },
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (isExhausted) redAccent else amberAccent,
-                        maxLines = 1
-                    )
-                }
+            if (!isUnlimited) {
+                Text(
+                    text = stringResource(R.string.quota_remaining_label),
+                    fontSize = 11.sp,
+                    color = Color(0xFF9EA3B0),
+                    maxLines = 1
+                )
             }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                for (index in 0 until segmentCount) {
-                    val isLit = index < activeSegments
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(
-                                when {
-                                    isLit -> amberAccent
-                                    isExhausted -> Color(0xFF452020)
-                                    else -> Color(0xFF3A311A)
-                                }
-                            )
-                    )
-                }
-            }
+            Text(
+                text = remainingText,
+                fontSize = if (isUnlimited) 17.sp else 16.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = when {
+                    isExhausted -> Color(0xFFEF4444)
+                    isUnlimited -> Color(0xFF38BDF8)
+                    else -> Color(0xFF1DA1F2)
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("quota_remaining_value")
+            )
         }
     }
 }

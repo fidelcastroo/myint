@@ -131,6 +131,7 @@ class AdminPanelActivity : BaseComponentActivity() {
         var renameTarget by remember { mutableStateOf<ManagedServerItem?>(null) }
         var deleteTarget by remember { mutableStateOf<ManagedServerItem?>(null) }
         var quotaTarget by remember { mutableStateOf<AppUserItem?>(null) }
+        var serverQuotaTarget by remember { mutableStateOf<ManagedServerItem?>(null) }
         var usersTarget by remember { mutableStateOf<ManagedServerItem?>(null) }
         var resetExpiredConfirmCount by remember { mutableStateOf<Int?>(null) }
         var showBulkEditDialog by remember { mutableStateOf(false) }
@@ -251,6 +252,7 @@ class AdminPanelActivity : BaseComponentActivity() {
                                 adminViewModel.extendManagedServer(signedInEmail, server, pickedMillis)
                             }
                         },
+                        onAssignQuotaClick = { serverQuotaTarget = it },
                         onResendClick = { server ->
                             adminViewModel.resendManagedServer(signedInEmail, server)
                         },
@@ -390,6 +392,22 @@ class AdminPanelActivity : BaseComponentActivity() {
                         targetEmail = member.email,
                         quotaGb = quotaGb,
                         onSuccess = { quotaTarget = null },
+                    )
+                }
+            )
+        }
+
+        serverQuotaTarget?.let { srv ->
+            AdminServerQuotaDialog(
+                server = srv,
+                onDismiss = { serverQuotaTarget = null },
+                onSave = { quotaGb, quotaLabel ->
+                    adminViewModel.setServerQuota(
+                        signedInEmail = signedInEmail,
+                        serverId = srv.id,
+                        quotaGb = quotaGb,
+                        quotaLabel = quotaLabel,
+                        onSuccess = { serverQuotaTarget = null },
                     )
                 }
             )
@@ -1250,4 +1268,329 @@ private fun pickDateTime(
         calendar.get(Calendar.MONTH),
         calendar.get(Calendar.DAY_OF_MONTH),
     ).show()
+}
+
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AdminServerQuotaDialog(
+    server: ManagedServerItem,
+    onDismiss: () -> Unit,
+    onSave: (Double?, String?) -> Unit,
+) {
+    val context = LocalContext.current
+    val initialGbText = remember(server.quotaBytes) {
+        val q = server.quotaBytes?.takeIf { it > 0L }
+        if (q == null) {
+            ""
+        } else {
+            val gb = q / (1024.0 * 1024.0 * 1024.0)
+            val rounded = kotlin.math.round(gb)
+            if (kotlin.math.abs(gb - rounded) < 0.05) {
+                rounded.toLong().toString()
+            } else {
+                String.format(Locale.US, "%.1f", gb)
+            }
+        }
+    }
+    var customGbText by remember(server) { mutableStateOf(initialGbText) }
+    var periodLabel by remember(server) { mutableStateOf(server.quotaLabel.orEmpty()) }
+    var selectedMode by remember(server) {
+        mutableStateOf(
+            when {
+                server.quotaBytes == -1L -> AdminQuotaSelection.UNLIMITED
+                server.quotaBytes != null && server.quotaBytes > 0L -> AdminQuotaSelection.CUSTOM
+                else -> AdminQuotaSelection.DEFAULT
+            }
+        )
+    }
+    var validationError by remember(server) { mutableStateOf<String?>(null) }
+    val gbPresets = remember { listOf(5, 10, 25, 50, 100) }
+    val labelPresets = remember { listOf("GÜNLÜK", "HAFTALIK", "AYLIK") }
+    val amberAccent = Color(0xFFF59E0B)
+    val cyanAccent = Color(0xFF38BDF8)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = {
+            Text(
+                text = stringResource(R.string.admin_server_quota_dialog_title),
+                color = Color.White,
+                fontWeight = FontWeight.SemiBold
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = server.serverName,
+                    color = Color(0xFFD6CEB8),
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val isRemoveSelected = selectedMode == AdminQuotaSelection.DEFAULT
+                    Surface(
+                        onClick = {
+                            selectedMode = AdminQuotaSelection.DEFAULT
+                            customGbText = ""
+                            periodLabel = ""
+                            validationError = null
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (isRemoveSelected) Color.White.copy(alpha = 0.14f) else Color(0xFF232329),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isRemoveSelected) Color(0xFFA1A1AA) else IosSeparatorDark
+                        ),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("admin_server_quota_chip_none")
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = stringResource(R.string.admin_server_quota_chip_none),
+                                color = if (isRemoveSelected) Color.White else Color(0xFFD4D4D8),
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+
+                    val isUnlimitedSelected = selectedMode == AdminQuotaSelection.UNLIMITED
+                    Surface(
+                        onClick = {
+                            selectedMode = AdminQuotaSelection.UNLIMITED
+                            customGbText = ""
+                            validationError = null
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (isUnlimitedSelected) cyanAccent.copy(alpha = 0.22f) else Color(0xFF232329),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isUnlimitedSelected) cyanAccent else IosSeparatorDark
+                        ),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("admin_server_quota_chip_unlimited")
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = stringResource(R.string.admin_quota_badge_unlimited),
+                                color = if (isUnlimitedSelected) cyanAccent else Color.White,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+
+                    gbPresets.forEach { preset ->
+                        val isPresetSelected = selectedMode == AdminQuotaSelection.CUSTOM &&
+                            customGbText.trim().replace(',', '.').toDoubleOrNull() == preset.toDouble()
+                        Surface(
+                            onClick = {
+                                selectedMode = AdminQuotaSelection.CUSTOM
+                                customGbText = preset.toString()
+                                validationError = null
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (isPresetSelected) amberAccent.copy(alpha = 0.22f) else Color(0xFF232329),
+                            border = BorderStroke(
+                                1.dp,
+                                if (isPresetSelected) amberAccent else IosSeparatorDark
+                            ),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("admin_server_quota_chip_$preset")
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "$preset GB",
+                                    color = if (isPresetSelected) amberAccent else Color.White,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = customGbText,
+                    onValueChange = { next ->
+                        customGbText = next
+                        validationError = null
+                        selectedMode = if (next.isBlank()) {
+                            AdminQuotaSelection.DEFAULT
+                        } else {
+                            AdminQuotaSelection.CUSTOM
+                        }
+                    },
+                    label = {
+                        Text(
+                            text = stringResource(R.string.admin_quota_custom_label),
+                            color = IosGray,
+                            fontSize = 12.sp
+                        )
+                    },
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.admin_quota_custom_placeholder),
+                            color = IosGray.copy(alpha = 0.6f),
+                            fontSize = 13.sp
+                        )
+                    },
+                    supportingText = if (validationError != null) {
+                        {
+                            Text(
+                                text = validationError.orEmpty(),
+                                color = IosRed,
+                                fontSize = 11.5.sp
+                            )
+                        }
+                    } else null,
+                    isError = validationError != null,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = amberAccent,
+                        unfocusedBorderColor = IosSeparatorDark,
+                        errorBorderColor = IosRed,
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White,
+                        cursorColor = amberAccent,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("admin_server_quota_custom_input")
+                )
+
+                if (selectedMode == AdminQuotaSelection.CUSTOM) {
+                    Text(
+                        text = stringResource(R.string.admin_server_quota_label_title),
+                        color = IosGray,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        labelPresets.forEach { presetLabel ->
+                            val isSelected = periodLabel.trim().equals(presetLabel, ignoreCase = true)
+                            Surface(
+                                onClick = {
+                                    periodLabel = if (isSelected) "" else presetLabel
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (isSelected) cyanAccent.copy(alpha = 0.22f) else Color(0xFF232329),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isSelected) cyanAccent else IosSeparatorDark
+                                ),
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("admin_server_quota_label_$presetLabel")
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = presetLabel,
+                                        color = if (isSelected) cyanAccent else Color.White,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = periodLabel,
+                        onValueChange = { periodLabel = it },
+                        label = {
+                            Text(
+                                text = stringResource(R.string.admin_server_quota_label_hint),
+                                color = IosGray,
+                                fontSize = 12.sp
+                            )
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = cyanAccent,
+                            unfocusedBorderColor = IosSeparatorDark,
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White,
+                            cursorColor = cyanAccent,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("admin_server_quota_label_input")
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    when (selectedMode) {
+                        AdminQuotaSelection.DEFAULT -> onSave(null, null)
+                        AdminQuotaSelection.UNLIMITED -> onSave(-1.0, null)
+                        AdminQuotaSelection.CUSTOM -> {
+                            val normalized = customGbText.trim().replace(',', '.')
+                            if (normalized.isEmpty()) {
+                                onSave(null, null)
+                                return@TextButton
+                            }
+                            val parsedGb = normalized.toDoubleOrNull()
+                            if (parsedGb == null || parsedGb.isNaN() || parsedGb.isInfinite() || parsedGb <= 0.0) {
+                                val msg = context.getString(R.string.admin_quota_invalid_input)
+                                validationError = msg
+                                context.toastError(R.string.admin_quota_invalid_input)
+                            } else {
+                                onSave(parsedGb, periodLabel.trim().takeIf { it.isNotEmpty() })
+                            }
+                        }
+                    }
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("admin_server_quota_save_button")
+            ) {
+                Text(
+                    text = stringResource(R.string.action_save),
+                    color = cyanAccent,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.action_cancel),
+                    color = IosGray
+                )
+            }
+        }
+    )
 }

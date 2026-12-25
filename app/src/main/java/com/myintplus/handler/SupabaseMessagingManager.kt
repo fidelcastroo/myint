@@ -534,6 +534,10 @@ object SupabaseMessagingManager {
                         isManagedServer = matchedManaged != null || profile.isManagedServer,
                         isUpdatedBadge = matchedManaged?.isUpdatedBadge ?: false,
                         remoteUpdatedAtMillis = matchedManaged?.updatedAtMillis ?: 0L,
+                        updatedBadgeAtMillis = matchedManaged?.updatedBadgeAtMillis ?: 0L,
+                        quotaBytes = matchedManaged?.quotaBytes,
+                        quotaLabel = matchedManaged?.quotaLabel,
+                        serverUsedBytes = matchedManaged?.serverUsedBytes ?: profile.serverUsedBytes,
                     )
                     MmkvManager.updateServerProfileInPlace(guid, updated, triggerBackup = false)
                 }
@@ -629,6 +633,10 @@ object SupabaseMessagingManager {
                 isPublicServer = false,
                 isUpdatedBadge = remote.isUpdatedBadge,
                 remoteUpdatedAtMillis = remote.updatedAtMillis,
+                updatedBadgeAtMillis = remote.updatedBadgeAtMillis,
+                quotaBytes = remote.quotaBytes,
+                quotaLabel = remote.quotaLabel,
+                serverUsedBytes = remote.serverUsedBytes,
             )
             MmkvManager.encodeServerConfig("", newProfile, triggerBackup = false)
             clearDismissedManagedServerId(remote.id)
@@ -700,6 +708,10 @@ object SupabaseMessagingManager {
                 isPublicServer = true,
                 isUpdatedBadge = remote.isUpdatedBadge,
                 remoteUpdatedAtMillis = remote.updatedAtMillis,
+                updatedBadgeAtMillis = remote.updatedBadgeAtMillis,
+                quotaBytes = remote.quotaBytes,
+                quotaLabel = remote.quotaLabel,
+                serverUsedBytes = remote.serverUsedBytes,
             )
             MmkvManager.encodeServerConfig("", newProfile, triggerBackup = false)
             anyChanged = true
@@ -909,6 +921,10 @@ object SupabaseMessagingManager {
                     isPublicServer = isPublic,
                     isUpdatedBadge = remote.isUpdatedBadge,
                     remoteUpdatedAtMillis = remote.updatedAtMillis,
+                    updatedBadgeAtMillis = remote.updatedBadgeAtMillis,
+                    quotaBytes = remote.quotaBytes,
+                    quotaLabel = remote.quotaLabel,
+                    serverUsedBytes = remote.serverUsedBytes,
                 )
                 return rebound to true
             }
@@ -924,6 +940,10 @@ object SupabaseMessagingManager {
             isPublicServer = isPublic,
             isUpdatedBadge = remote.isUpdatedBadge,
             remoteUpdatedAtMillis = remote.updatedAtMillis,
+            updatedBadgeAtMillis = remote.updatedBadgeAtMillis,
+            quotaBytes = remote.quotaBytes,
+            quotaLabel = remote.quotaLabel,
+            serverUsedBytes = remote.serverUsedBytes,
         )
         return updated to false
     }
@@ -2528,20 +2548,143 @@ object SupabaseMessagingManager {
         return AdminPrivacy.isVerifiedAdmin(email, MmkvManager.isAdminVerifiedForEmail(email))
     }
 
+    suspend fun incrementServerTraffic(
+        serverId: String,
+        downloadBytes: Long,
+        uploadBytes: Long,
+    ): Boolean = withContext(Dispatchers.IO) {
+        val cleanServerId = serverId.trim()
+        val dl = downloadBytes.coerceAtLeast(0L)
+        val ul = uploadBytes.coerceAtLeast(0L)
+        if (cleanServerId.isEmpty() || (dl + ul) <= 0L || !CloudSyncConfig.isConfigured()) {
+            return@withContext false
+        }
+        val cleanEmail = AdminPrivacy.normalizeEmail(MmkvManager.getSignedInEmail())
+        if (cleanEmail.isEmpty()) return@withContext false
+        ensureValidSession()
+        val url = "${CloudSyncConfig.SUPABASE_URL}/rest/v1/rpc/${CloudSyncConfig.RPC_INCREMENT_SERVER_TRAFFIC}"
+        val payload = JsonObject().apply {
+            addProperty("p_server_id", cleanServerId)
+            addProperty("p_download_bytes", dl)
+            addProperty("p_upload_bytes", ul)
+            addProperty("p_email", cleanEmail)
+        }
+        try {
+            executeWithAuthRetry { bearer ->
+                Request.Builder()
+                    .url(url)
+                    .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
+                    .addSupabaseHeaders(bearer = bearer)
+                    .addHeader("Content-Type", "application/json")
+                    .build()
+            }.use { response ->
+                if (response.isSuccessful) {
+                    true
+                } else {
+                    val respBody = response.body?.string().orEmpty()
+                    LogUtil.w(
+                        AppConfig.TAG,
+                        "increment_server_traffic RPC HTTP ${response.code}: ${parseSupabaseError(respBody, response.code)}"
+                    )
+                    false
+                }
+            }
+        } catch (e: Exception) {
+            LogUtil.w(AppConfig.TAG, "increment_server_traffic RPC failed", e)
+            false
+        }
+    }
+
+    suspend fun adminSetServerQuota(
+        serverId: String,
+        quotaGb: Double?,
+        quotaLabel: String? = null,
+    ): MessagingOpResult = withContext(Dispatchers.IO) {
+        if (!requireVerifiedAdmin()) {
+            return@withContext MessagingOpResult.Error("Yönetici doğrulaması gerekli")
+        }
+        if (!CloudSyncConfig.isConfigured()) {
+            return@withContext MessagingOpResult.Error("Supabase yapılandırılmadı")
+        }
+        val cleanId = serverId.trim()
+        if (cleanId.isEmpty()) {
+            return@withContext MessagingOpResult.Error("Geçersiz sunucu kimliği")
+        }
+        val isRemove = quotaGb == null || quotaGb == 0.0
+        val isUnlimited = quotaGb == -1.0
+        if (quotaGb != null && (quotaGb.isNaN() || quotaGb.isInfinite() || (quotaGb < 0.0 && !isUnlimited) || quotaGb > 1_000_000.0)) {
+            return@withContext MessagingOpResult.Error("Geçerli bir kota değeri girin")
+        }
+        val cleanLabel = quotaLabel?.trim()?.takeIf { it.isNotEmpty() }
+
+        ensureValidSession()
+        val adminEmail = AdminPrivacy.normalizeEmail(MmkvManager.getSignedInEmail())
+        val rpcUrl = "${CloudSyncConfig.SUPABASE_URL}/rest/v1/rpc/${CloudSyncConfig.RPC_ADMIN_SET_SERVER_QUOTA}"
+        val rpcPayload = JsonObject().apply {
+            addProperty("p_server_id", cleanId)
+            when {
+                isRemove -> add("p_quota_gb", JsonNull.INSTANCE)
+                isUnlimited -> addProperty("p_quota_gb", -1)
+                else -> addProperty("p_quota_gb", quotaGb)
+            }
+            if (isRemove || cleanLabel == null) {
+                add("p_quota_label", JsonNull.INSTANCE)
+            } else {
+                addProperty("p_quota_label", cleanLabel)
+            }
+            addProperty("p_admin_email", adminEmail)
+        }
+        val rpcErr = postRpcScalarOrError(rpcUrl, rpcPayload)
+        if (rpcErr == null) {
+            // Update local stored profile immediately if present
+            val computedBytes = QuotaHelper.quotaGbToBytes(quotaGb)
+            MmkvManager.decodeAllServerList().forEach { guid ->
+                val profile = MmkvManager.decodeServerConfig(guid) ?: return@forEach
+                if (profile.managedServerId == cleanId) {
+                    MmkvManager.updateServerProfileInPlace(
+                        guid,
+                        profile.copy(
+                            quotaBytes = computedBytes,
+                            quotaLabel = if (isRemove) null else cleanLabel,
+                        ),
+                        triggerBackup = false,
+                    )
+                }
+            }
+            return@withContext MessagingOpResult.Success
+        }
+        val formatted = formatSchemaErrorIfApplicable(rpcErr)
+        MessagingOpResult.Error(formatted)
+    }
+
     // ---------- REST Helpers & JSON Parsers ----------
 
     internal const val COUNTRY_CODE_SCHEMA_ERROR_TR =
         "Veritabanında country_code sütunu eksik. GitHub'daki supabase_v250_update.sql dosyasını Supabase SQL Editor'de çalıştırın."
 
+    internal const val V252_QUOTA_SCHEMA_ERROR_TR =
+        "supabase_v252_update.sql dosyasını Supabase SQL Editor'de çalıştırın."
+
     internal fun formatSchemaErrorIfApplicable(rawMessage: String): String {
         val lower = rawMessage.lowercase(java.util.Locale.ROOT)
-        val isCountryCodeMissing = lower.contains("country_code") && (
+        val isSchemaHint = lower.contains("pgrst202") ||
             lower.contains("pgrst204") ||
-                lower.contains("schema cache") ||
-                lower.contains("could not find") ||
-                lower.contains("does not exist") ||
-                lower.contains("column")
+            lower.contains("42703") ||
+            lower.contains("schema cache") ||
+            lower.contains("could not find") ||
+            lower.contains("does not exist") ||
+            lower.contains("column") ||
+            lower.contains("function")
+        val isV252QuotaMissing = isSchemaHint && (
+            lower.contains("admin_set_server_quota") ||
+                lower.contains("quota_label") ||
+                lower.contains("quota_bytes") ||
+                lower.contains("updated_badge_at") ||
+                lower.contains("server_user_usage") ||
+                lower.contains("increment_server_traffic")
             )
+        if (isV252QuotaMissing) return V252_QUOTA_SCHEMA_ERROR_TR
+        val isCountryCodeMissing = lower.contains("country_code") && isSchemaHint
         return if (isCountryCodeMissing) COUNTRY_CODE_SCHEMA_ERROR_TR else rawMessage
     }
 
@@ -2589,9 +2732,11 @@ object SupabaseMessagingManager {
     private fun fetchAdminManagedServers(): List<ManagedServerItem> {
         val base = "${CloudSyncConfig.SUPABASE_URL}/rest/v1/${CloudSyncConfig.TABLE_MANAGED_SERVERS}"
         val primary = getJsonArrayDetailed(
-            "$base?select=id,updated_at,target_email,server_name,vless_uri,raw_uri,expires_at,is_updated_badge,expiry_notified,is_public,sort_order,country_code&order=updated_at.desc"
+            "$base?select=id,updated_at,target_email,server_name,vless_uri,raw_uri,expires_at,is_updated_badge,updated_badge_at,expiry_notified,is_public,sort_order,country_code,quota_bytes,quota_label&order=updated_at.desc"
         )
         val array = primary.array ?: getJsonArray(
+            "$base?select=id,updated_at,target_email,server_name,vless_uri,raw_uri,expires_at,is_updated_badge,expiry_notified,is_public,sort_order,country_code&order=updated_at.desc"
+        ) ?: getJsonArray(
             "$base?select=id,updated_at,target_email,server_name,vless_uri,raw_uri,expires_at,is_updated_badge,expiry_notified,is_public,sort_order&order=updated_at.desc"
         ) ?: getJsonArray(
             "$base?select=id,updated_at,target_email,server_name,vless_uri,expires_at,is_updated_badge,expiry_notified&order=updated_at.desc"
@@ -2669,11 +2814,19 @@ object SupabaseMessagingManager {
         val encodedPublic = encodeQueryValue(AppConfig.PUBLIC_SERVER_TARGET_EMAIL)
         val primary = getJsonArrayDetailed(
             "$base?or=(is_public.eq.true,target_email.ilike.$encodedPublic)" +
-                "&select=id,updated_at,target_email,server_name,vless_uri,raw_uri,expires_at,is_updated_badge,expiry_notified,is_public,sort_order,country_code" +
+                "&select=id,updated_at,target_email,server_name,vless_uri,raw_uri,expires_at,is_updated_badge,updated_badge_at,expiry_notified,is_public,sort_order,country_code,quota_bytes,quota_label" +
                 "&order=sort_order.asc,updated_at.desc"
         )
         if (primary.array != null) {
             return deduplicateManagedServers(parseManagedServers(primary.array)).map { it.copy(isPublic = true) } to null
+        }
+        val v251Fallback = getJsonArrayDetailed(
+            "$base?or=(is_public.eq.true,target_email.ilike.$encodedPublic)" +
+                "&select=id,updated_at,target_email,server_name,vless_uri,raw_uri,expires_at,is_updated_badge,expiry_notified,is_public,sort_order,country_code" +
+                "&order=sort_order.asc,updated_at.desc"
+        )
+        if (v251Fallback.array != null) {
+            return deduplicateManagedServers(parseManagedServers(v251Fallback.array)).map { it.copy(isPublic = true) } to null
         }
         val midFallback = getJsonArrayDetailed(
             "$base?or=(is_public.eq.true,target_email.ilike.$encodedPublic)" +
@@ -2699,11 +2852,22 @@ object SupabaseMessagingManager {
         val base = "${CloudSyncConfig.SUPABASE_URL}/rest/v1/${CloudSyncConfig.TABLE_MANAGED_SERVERS}"
         val primary = getJsonArrayDetailed(
             "$base?target_email=ilike.$encoded" +
-                "&select=id,updated_at,target_email,server_name,vless_uri,raw_uri,expires_at,is_updated_badge,expiry_notified,is_public,sort_order,country_code" +
+                "&select=id,updated_at,target_email,server_name,vless_uri,raw_uri,expires_at,is_updated_badge,updated_badge_at,expiry_notified,is_public,sort_order,country_code,quota_bytes,quota_label" +
                 "&order=updated_at.desc"
         )
         if (primary.array != null) {
             val items = deduplicateManagedServers(parseManagedServers(primary.array)).filter {
+                !it.isPublic && !it.targetEmail.equals(AppConfig.PUBLIC_SERVER_TARGET_EMAIL, ignoreCase = true)
+            }
+            return items to null
+        }
+        val v251Fallback = getJsonArrayDetailed(
+            "$base?target_email=ilike.$encoded" +
+                "&select=id,updated_at,target_email,server_name,vless_uri,raw_uri,expires_at,is_updated_badge,expiry_notified,is_public,sort_order,country_code" +
+                "&order=updated_at.desc"
+        )
+        if (v251Fallback.array != null) {
+            val items = deduplicateManagedServers(parseManagedServers(v251Fallback.array)).filter {
                 !it.isPublic && !it.targetEmail.equals(AppConfig.PUBLIC_SERVER_TARGET_EMAIL, ignoreCase = true)
             }
             return items to null
@@ -2992,6 +3156,11 @@ object SupabaseMessagingManager {
                 isUpdatedBadge = o.bool("is_updated_badge", false),
                 expiryNotified = o.bool("expiry_notified", false),
                 countryCode = CountryCatalog.normalizeCode(o.strOrNull("country_code")),
+                quotaBytes = o.nullableQuotaBytes("quota_bytes"),
+                quotaLabel = o.strOrNull("quota_label"),
+                updatedBadgeAt = o.str("updated_badge_at"),
+                updatedBadgeAtMillis = MessagingFormatter.parseTimestampMillis(o.str("updated_badge_at")),
+                serverUsedBytes = o.longVal("server_used_bytes", 0L).coerceAtLeast(0L),
             )
         }
 

@@ -22,6 +22,7 @@ object CloudSyncConfig {
     const val TABLE_APP_USERS = "app_users"
     const val TABLE_MEMBER_USAGE = "member_usage"
     const val TABLE_PUBLIC_SERVER_USAGE = "public_server_usage"
+    const val TABLE_SERVER_USER_USAGE = "server_user_usage"
     const val TABLE_FORCED_UPDATE_RULES = "forced_update_rules"
     const val TABLE_FORCED_UPDATE_EXEMPTIONS = "forced_update_exemptions"
 
@@ -40,6 +41,8 @@ object CloudSyncConfig {
     const val RPC_RECORD_PUBLIC_SERVER_USAGE = "record_public_server_usage"
     const val RPC_ADMIN_GET_PUBLIC_SERVER_USERS = "admin_get_public_server_users"
     const val RPC_ADMIN_SET_USER_QUOTA = "admin_set_user_quota"
+    const val RPC_ADMIN_SET_SERVER_QUOTA = "admin_set_server_quota"
+    const val RPC_INCREMENT_SERVER_TRAFFIC = "increment_server_traffic"
     const val RPC_GET_USER_QUOTA_STATUS = "get_user_quota_status"
     const val RPC_ADMIN_SEND_FORCED_UPDATE_ALL = "admin_send_forced_update_all"
     const val RPC_ADMIN_SEND_FORCED_UPDATE_USERS = "admin_send_forced_update_users"

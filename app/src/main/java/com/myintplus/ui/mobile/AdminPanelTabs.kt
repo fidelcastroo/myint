@@ -72,6 +72,7 @@ import com.myintplus.dto.RenewalRequestItem
 import com.myintplus.extension.toQuotaPlanGbString
 import com.myintplus.extension.toQuotaUsageString
 import com.myintplus.handler.AdminPrivacy
+import com.myintplus.handler.QuotaHelper
 import com.myintplus.handler.ServerListOrganizer
 import com.myintplus.ui.mobile.compose.CircularCountryFlag
 import com.myintplus.ui.mobile.compose.CountryFlagSelectorField
@@ -749,6 +750,7 @@ internal fun AdminServersTab(
     onRenameClick: (ManagedServerItem) -> Unit,
     onBulkEditClick: () -> Unit = {},
     onExtendClick: (ManagedServerItem) -> Unit,
+    onAssignQuotaClick: (ManagedServerItem) -> Unit = {},
     onResendClick: (ManagedServerItem) -> Unit = {},
     onShowUsersClick: (ManagedServerItem) -> Unit = {},
     onDeleteClick: (ManagedServerItem) -> Unit,
@@ -909,7 +911,19 @@ internal fun AdminServersTab(
                                 color = IosBlue
                             )
                         }
-                        if (server.isUpdatedBadge) {
+                        val serverQuotaBadge = QuotaHelper.formatQuotaBadgeSummary(server.quotaBytes, server.quotaLabel)
+                        if (serverQuotaBadge != null) {
+                            StatusPill(
+                                label = serverQuotaBadge,
+                                color = if (server.quotaBytes == QuotaHelper.QUOTA_UNLIMITED_VALUE) Color(0xFF38BDF8) else Color(0xFFF59E0B)
+                            )
+                        }
+                        if (QuotaHelper.isUpdatedBadgeVisible(
+                                isUpdatedBadge = server.isUpdatedBadge,
+                                updatedBadgeAtMillis = server.updatedBadgeAtMillis,
+                                remoteUpdatedAtMillis = server.updatedAtMillis,
+                            )
+                        ) {
                             StatusPill(
                                 label = stringResource(R.string.admin_badge_updated),
                                 color = IosGreen
@@ -1057,6 +1071,24 @@ internal fun AdminServersTab(
                                     else R.string.admin_action_resend
                                 ),
                                 color = if (isResending) IosGray else Color(0xFFF59E0B),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { onAssignQuotaClick(server) },
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.7f)),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("admin_server_quota_${server.id}")
+                        ) {
+                            Text(
+                                text = stringResource(R.string.admin_action_assign_quota),
+                                color = Color(0xFF38BDF8),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1

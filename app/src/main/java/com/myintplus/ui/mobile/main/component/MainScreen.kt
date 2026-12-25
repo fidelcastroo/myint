@@ -192,6 +192,8 @@ fun MainScreen(
                     searchQuery = searchQuery,
                     totalUsedBytes = uiState.totalUsedBytes,
                     quotaBytes = uiState.quotaBytes,
+                    quotaLabel = uiState.quotaLabel,
+                    selectedServerExpiresAtMillis = uiState.selectedServerExpiresAtMillis,
                     isRunning = isRunning,
                     unreadMessagesCount = uiState.unreadMessagesCount,
                     showAddButton = isVerifiedAdmin,

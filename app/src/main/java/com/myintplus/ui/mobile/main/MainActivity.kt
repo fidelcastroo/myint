@@ -161,6 +161,7 @@ open class MainActivity : HelperBaseComponentActivity() {
     override fun onResume() {
         super.onResume()
         AppUpdateManager.onActivityResumed(this)
+        mainViewModel.refreshTrafficUsageSnapshot()
     }
 
     override fun onNewIntent(intent: Intent) {
