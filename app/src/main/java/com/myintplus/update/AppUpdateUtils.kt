@@ -276,6 +276,23 @@ object AppUpdateUtils {
      * Parses admin-supplied changelog lines without capping count and without fallback items.
      * Returns an empty list for null, empty, or whitespace-only inputs.
      */
+    const val ADMIN_MESSAGE_MAX_LENGTH: Int = 300
+
+    fun normalizeAdminMessage(raw: String?): String? {
+        val cleaned = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return if (cleaned.length > ADMIN_MESSAGE_MAX_LENGTH) {
+            cleaned.substring(0, ADMIN_MESSAGE_MAX_LENGTH).trimEnd()
+        } else {
+            cleaned
+        }
+    }
+
+    fun normalizeAdminMessageTitle(raw: String?): String? =
+        raw?.trim()?.takeIf { it.isNotEmpty() }
+
+    fun hasAdminMessage(title: String?, body: String?): Boolean =
+        !title.isNullOrBlank() || !body.isNullOrBlank()
+
     fun parseChangelog(rawChangelog: String?): List<String> {
         if (rawChangelog.isNullOrBlank()) return emptyList()
         return rawChangelog.lineSequence()
@@ -425,6 +442,8 @@ object AppUpdateUtils {
             },
             targetEmail = rule.targetEmail?.let(::normalizeEmail)?.takeIf { it.isNotEmpty() },
             ruleId = rule.id,
+            adminMessageTitle = normalizeAdminMessageTitle(rule.adminMessageTitle),
+            adminMessage = normalizeAdminMessage(rule.adminMessage),
         )
     }
 
@@ -483,6 +502,8 @@ object AppUpdateUtils {
                 isActive = obj.optBooleanOrDefault("is_active", true),
                 createdBy = obj.optStringOrNull("created_by"),
                 updatedAt = obj.optStringOrNull("updated_at"),
+                adminMessageTitle = normalizeAdminMessageTitle(obj.optStringOrNull("admin_message_title")),
+                adminMessage = normalizeAdminMessage(obj.optStringOrNull("admin_message")),
             )
         }
         return out

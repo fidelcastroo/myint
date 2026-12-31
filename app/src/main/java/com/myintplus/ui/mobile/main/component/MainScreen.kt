@@ -39,6 +39,7 @@ import com.myintplus.dto.entities.ProfileItem
 import com.myintplus.handler.AdminPrivacy
 import com.myintplus.ui.mobile.compose.LocalDarkTheme
 import com.myintplus.ui.mobile.compose.LocalMyintThemeStyle
+import com.myintplus.ui.mobile.compose.NewYearSnowAndSantaOverlay
 import com.myintplus.ui.mobile.compose.ThemeCanvasBackdrop
 import com.myintplus.ui.mobile.main.MainAction
 import com.myintplus.vm.MainViewModel
@@ -326,6 +327,9 @@ fun MainScreen(
                 )
             }
         }
+        NewYearSnowAndSantaOverlay(
+            modifier = Modifier.fillMaxSize()
+        )
         }
     }
 }

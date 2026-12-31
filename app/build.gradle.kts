@@ -29,8 +29,8 @@ android {
         applicationId = "com.myintplus"
         minSdk = 24
         targetSdk = 36
-        versionCode = envVersionCode ?: 252
-        versionName = envVersionName ?: "2.5.2"
+        versionCode = envVersionCode ?: 253
+        versionName = envVersionName ?: "2.5.3"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
@@ -134,7 +134,7 @@ android {
 val downloadLibv2rayAar by tasks.registering {
     val aarFile = layout.projectDirectory.file("libs/libv2ray.aar").asFile
     val minBytes = 1_048_576L // 1 MB
-    val sourceUrl = "https://github.com/2dust/AndroidLibXrayLite/releases/latest/download/libv2ray.aar"
+    val sourceUrl = "https://github.com/2dust/AndroidLibXrayLite/releases/download/v26.12.22/libv2ray.aar"
 
     outputs.upToDateWhen {
         aarFile.exists() && aarFile.length() >= minBytes

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -72,6 +73,8 @@ import com.myintplus.extension.moveItem
 import com.myintplus.extension.toQuotaUsageString
 import com.myintplus.handler.AdminPrivacy
 import com.myintplus.handler.QuotaHelper
+import com.myintplus.ui.mobile.compose.SantaHatOverlay
+import com.myintplus.ui.mobile.compose.rememberIsNewYearSeasonActive
 import com.myintplus.handler.SpeedTestProgress
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ButtonDefaults
@@ -578,20 +581,34 @@ private fun ServerLeadingFlagOrIcon(
             modifier = modifier,
         )
     } else {
+        val isHolidayActive = rememberIsNewYearSeasonActive()
         Box(
-            modifier = modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(Color(0xFF262A34))
-                .border(0.8.dp, Color.White.copy(alpha = 0.08f), CircleShape),
+            modifier = modifier.size(40.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_myint_logo),
-                contentDescription = null,
-                modifier = Modifier.size(22.dp),
-                tint = Color.White.copy(alpha = 0.85f),
-            )
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF262A34))
+                    .border(0.8.dp, Color.White.copy(alpha = 0.08f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_myint_logo),
+                    contentDescription = null,
+                    modifier = Modifier.size(22.dp),
+                    tint = Color.White.copy(alpha = 0.85f),
+                )
+            }
+            if (isHolidayActive) {
+                SantaHatOverlay(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(24.dp)
+                        .offset(x = 4.dp, y = (-7).dp),
+                )
+            }
         }
     }
 }

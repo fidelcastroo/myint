@@ -89,6 +89,10 @@ private val AmberAccent = Color(0xFFF5B841)
 private val AmberContainer = Color(0xFF231B0B)
 private val InfoBlue = Color(0xFF60A5FA)
 private val InfoContainer = Color(0xFF0E1A2B)
+private val AdminMessageCardBg = Color(0xFF09111E)
+private val AdminMessagePreviewBg = Color(0xFF0F2039)
+private val AdminMessageBorder = Color(0xFF1D4E89)
+private val AdminMessageLabelBlue = Color(0xFF4CA3FF)
 private val BrandBlue = Color(0xFF2F6BFF)
 private val BrandPurple = Color(0xFF7B3EFF)
 private val SurfaceCardDark = Color(0xFF101218)
@@ -100,6 +104,8 @@ private data class ValidatedDraftForm(
     val apkSizeBytes: Long?,
     val sha256Digest: String?,
     val changelog: String?,
+    val adminMessageTitle: String?,
+    val adminMessage: String?,
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -117,6 +123,9 @@ internal fun AdminForcedUpdateTab(
     var apkUrl by remember { mutableStateOf("") }
     var apkSizeText by remember { mutableStateOf("") }
     var sha256Text by remember { mutableStateOf("") }
+
+    var adminMessageTitle by remember { mutableStateOf("") }
+    var adminMessageText by remember { mutableStateOf("") }
 
     // Dynamic unlimited feature boxes; never auto-filled from GitHub release notes.
     val featureBoxes = remember { mutableStateListOf("") }
@@ -283,6 +292,8 @@ internal fun AdminForcedUpdateTab(
             apkSizeBytes = sizeBytes,
             sha256Digest = parsedDigest,
             changelog = changelog,
+            adminMessageTitle = AppUpdateUtils.normalizeAdminMessageTitle(adminMessageTitle),
+            adminMessage = AppUpdateUtils.normalizeAdminMessage(adminMessageText),
         )
     }
 
@@ -502,43 +513,15 @@ internal fun AdminForcedUpdateTab(
                         )
                     }
 
-                    ForcedUpdateTextField(
-                        value = apkUrl,
-                        onValueChange = { apkUrl = it },
-                        label = stringResource(R.string.admin_fu_apk_url_label),
-                        placeholder = "https://github.com/fidelcastroo/myint/releases/download/...",
-                        maxLines = 2,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("admin_fu_apk_url_input"),
+                    AdminMessageEditorCard(
+                        title = adminMessageTitle,
+                        onTitleChange = { adminMessageTitle = it },
+                        body = adminMessageText,
+                        onBodyChange = { updated ->
+                            adminMessageText = updated.take(AppUpdateUtils.ADMIN_MESSAGE_MAX_LENGTH)
+                        },
+                        enabled = !isSubmitting,
                     )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        ForcedUpdateTextField(
-                            value = apkSizeText,
-                            onValueChange = { raw -> apkSizeText = raw.filter { it.isDigit() } },
-                            label = stringResource(R.string.admin_fu_size_label),
-                            placeholder = "97271322",
-                            keyboardType = KeyboardType.Number,
-                            modifier = Modifier
-                                .weight(0.9f)
-                                .testTag("admin_fu_apk_size_input"),
-                        )
-                        ForcedUpdateTextField(
-                            value = sha256Text,
-                            onValueChange = { sha256Text = it },
-                            label = stringResource(R.string.admin_fu_sha256_label),
-                            placeholder = "sha256:...",
-                            modifier = Modifier
-                                .weight(1.3f)
-                                .testTag("admin_fu_sha256_input"),
-                        )
-                    }
-
-                    HorizontalDivider(thickness = 0.5.dp, color = IosSeparatorDark)
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -622,6 +605,44 @@ internal fun AdminForcedUpdateTab(
                             color = Color(0xFF7CA6FF),
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+
+                    HorizontalDivider(thickness = 0.5.dp, color = IosSeparatorDark)
+
+                    ForcedUpdateTextField(
+                        value = apkUrl,
+                        onValueChange = { apkUrl = it },
+                        label = stringResource(R.string.admin_fu_apk_url_label),
+                        placeholder = "https://github.com/fidelcastroo/myint/releases/download/...",
+                        maxLines = 2,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("admin_fu_apk_url_input"),
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ForcedUpdateTextField(
+                            value = apkSizeText,
+                            onValueChange = { raw -> apkSizeText = raw.filter { it.isDigit() } },
+                            label = stringResource(R.string.admin_fu_size_label),
+                            placeholder = "97271322",
+                            keyboardType = KeyboardType.Number,
+                            modifier = Modifier
+                                .weight(0.9f)
+                                .testTag("admin_fu_apk_size_input"),
+                        )
+                        ForcedUpdateTextField(
+                            value = sha256Text,
+                            onValueChange = { sha256Text = it },
+                            label = stringResource(R.string.admin_fu_sha256_label),
+                            placeholder = "sha256:...",
+                            modifier = Modifier
+                                .weight(1.3f)
+                                .testTag("admin_fu_sha256_input"),
                         )
                     }
 
@@ -800,6 +821,8 @@ internal fun AdminForcedUpdateTab(
                                         apkSizeBytes = validated.apkSizeBytes,
                                         sha256Digest = validated.sha256Digest,
                                         changelog = validated.changelog,
+                                        adminMessageTitle = validated.adminMessageTitle,
+                                        adminMessage = validated.adminMessage,
                                     )
                                 ) {
                                     is ForcedUpdateRpcResult.Success -> {
@@ -989,6 +1012,19 @@ internal fun AdminForcedUpdateTab(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                                if (AppUpdateUtils.hasAdminMessage(rule.adminMessageTitle, rule.adminMessage)) {
+                                    val msgPreview = listOfNotNull(
+                                        rule.adminMessageTitle?.takeIf { it.isNotBlank() },
+                                        rule.adminMessage?.takeIf { it.isNotBlank() },
+                                    ).joinToString(" — ")
+                                    Text(
+                                        text = stringResource(R.string.admin_fu_message_rule_preview, msgPreview),
+                                        color = AdminMessageLabelBlue,
+                                        fontSize = 11.5.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                             TextButton(
                                 onClick = { pendingRevokeRule = rule },
@@ -1332,6 +1368,8 @@ internal fun AdminForcedUpdateTab(
                                     sha256Digest = validated.sha256Digest,
                                     changelog = validated.changelog,
                                     excludeAdmins = true,
+                                    adminMessageTitle = validated.adminMessageTitle,
+                                    adminMessage = validated.adminMessage,
                                 )
                             ) {
                                 is ForcedUpdateRpcResult.Success -> {
@@ -1650,4 +1688,158 @@ private fun ForcedUpdateTextField(
         ),
         modifier = modifier,
     )
+}
+
+
+@Composable
+private fun AdminMessageEditorCard(
+    title: String,
+    onTitleChange: (String) -> Unit,
+    body: String,
+    onBodyChange: (String) -> Unit,
+    enabled: Boolean,
+) {
+    val cleanTitle = title.trim()
+    val cleanBody = body.trim()
+    val showPreview = cleanTitle.isNotEmpty() || cleanBody.isNotEmpty()
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = Color(0xFF141820),
+        unfocusedContainerColor = Color(0xFF141820),
+        disabledContainerColor = Color(0xFF141820),
+        focusedBorderColor = AdminMessageLabelBlue,
+        unfocusedBorderColor = Color.Transparent,
+        disabledBorderColor = Color.Transparent,
+        focusedTextColor = Color.White,
+        unfocusedTextColor = Color.White,
+        disabledTextColor = IosGray,
+        cursorColor = AdminMessageLabelBlue,
+    )
+
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = AdminMessageCardBg,
+        border = BorderStroke(1.dp, AdminMessageBorder.copy(alpha = 0.85f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("admin_fu_message_card"),
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = stringResource(R.string.admin_fu_message_card_title),
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = stringResource(R.string.admin_fu_message_card_subtitle),
+                    color = IosGray,
+                    fontSize = 12.sp,
+                )
+            }
+
+            OutlinedTextField(
+                value = title,
+                onValueChange = onTitleChange,
+                enabled = enabled,
+                singleLine = true,
+                placeholder = {
+                    Text(
+                        text = stringResource(R.string.admin_fu_message_title_hint),
+                        color = Color(0xFF8E95A5),
+                        fontSize = 13.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                shape = RoundedCornerShape(12.dp),
+                colors = fieldColors,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("admin_fu_message_title_input"),
+            )
+
+            OutlinedTextField(
+                value = body,
+                onValueChange = onBodyChange,
+                enabled = enabled,
+                singleLine = false,
+                minLines = 3,
+                maxLines = 5,
+                placeholder = {
+                    Text(
+                        text = stringResource(R.string.admin_fu_message_body_hint),
+                        color = Color(0xFF8E95A5),
+                        fontSize = 13.5.sp,
+                    )
+                },
+                shape = RoundedCornerShape(12.dp),
+                colors = fieldColors,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("admin_fu_message_body_input"),
+            )
+
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = "${body.length} / ${AppUpdateUtils.ADMIN_MESSAGE_MAX_LENGTH}",
+                    color = IosGray,
+                    fontSize = 11.5.sp,
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .testTag("admin_fu_message_counter"),
+                )
+            }
+
+            if (showPreview) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = stringResource(R.string.admin_fu_message_preview_label),
+                        color = IosGray,
+                        fontSize = 12.sp,
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = AdminMessagePreviewBg,
+                        border = BorderStroke(1.dp, AdminMessageBorder.copy(alpha = 0.7f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("admin_fu_message_preview_card"),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.admin_fu_message_badge_uppercase),
+                                color = AdminMessageLabelBlue,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.6.sp,
+                            )
+                            if (cleanTitle.isNotEmpty()) {
+                                Text(
+                                    text = cleanTitle,
+                                    color = Color.White,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                            if (cleanBody.isNotEmpty()) {
+                                Text(
+                                    text = cleanBody,
+                                    color = Color(0xFFDCE6F7),
+                                    fontSize = 13.5.sp,
+                                    lineHeight = 19.sp,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

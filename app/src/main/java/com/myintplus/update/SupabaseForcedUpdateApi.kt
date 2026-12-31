@@ -22,6 +22,9 @@ sealed interface ForcedUpdateRpcResult<out T> {
 
 object SupabaseForcedUpdateApi {
 
+    const val V253_SCHEMA_ERROR_TR =
+        "supabase_v253_update.sql dosyasını Supabase SQL Editor'de çalıştırın."
+
     private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
     private fun buildRequest(rpcName: String, body: JSONObject): Request {
@@ -40,9 +43,20 @@ object SupabaseForcedUpdateApi {
     private fun isMissingRpcError(code: Int, rawBody: String): Boolean {
         return code == 404 ||
             rawBody.contains("PGRST202", ignoreCase = true) ||
+            rawBody.contains("PGRST204", ignoreCase = true) ||
             rawBody.contains("PGRST205", ignoreCase = true) ||
+            rawBody.contains("42703", ignoreCase = true) ||
             rawBody.contains("Could not find the function", ignoreCase = true) ||
             rawBody.contains("does not exist", ignoreCase = true)
+    }
+
+    private fun isAdminMessageSchemaMissing(code: Int, rawBody: String): Boolean {
+        return code == 404 ||
+            rawBody.contains("PGRST202", ignoreCase = true) ||
+            rawBody.contains("PGRST204", ignoreCase = true) ||
+            rawBody.contains("42703", ignoreCase = true) ||
+            rawBody.contains("admin_message", ignoreCase = true) ||
+            rawBody.contains("p_admin_message", ignoreCase = true)
     }
 
     private fun parseFriendlyError(code: Int, rawBody: String): String {
@@ -131,6 +145,8 @@ object SupabaseForcedUpdateApi {
         sha256Digest: String?,
         changelog: String?,
         @Suppress("UNUSED_PARAMETER") excludeAdmins: Boolean = true,
+        adminMessageTitle: String? = null,
+        adminMessage: String? = null,
     ): ForcedUpdateRpcResult<Long> = withContext(Dispatchers.IO) {
         val cleanAdmin = AppUpdateUtils.normalizeEmail(adminEmail)
         if (!AdminPrivacy.isVerifiedAdmin(cleanAdmin, MmkvManager.isAdminVerifiedForEmail(cleanAdmin))) {
@@ -139,7 +155,11 @@ object SupabaseForcedUpdateApi {
         if (!AppUpdateUtils.isAllowedGitHubHttpsUrl(apkUrl)) {
             return@withContext ForcedUpdateRpcResult.Error("APK bağlantısı yalnızca izinli https:// GitHub alan adlarını kabul eder.")
         }
-        val payload = JSONObject().apply {
+        val cleanMsgTitle = AppUpdateUtils.normalizeAdminMessageTitle(adminMessageTitle)
+        val cleanMsgBody = AppUpdateUtils.normalizeAdminMessage(adminMessage)
+        val hasMessage = AppUpdateUtils.hasAdminMessage(cleanMsgTitle, cleanMsgBody)
+
+        fun buildPayload(includeAdminMessage: Boolean): JSONObject = JSONObject().apply {
             put("p_admin_email", cleanAdmin)
             put("p_min_version_code", minVersionCode)
             put("p_target_version_name", targetVersionName.trim())
@@ -149,24 +169,44 @@ object SupabaseForcedUpdateApi {
             put("p_changelog", changelog?.trim()?.takeIf { it.isNotEmpty() } ?: JSONObject.NULL)
             // Admins are always exempt on both client and server.
             put("p_exclude_admins", true)
+            if (includeAdminMessage) {
+                put("p_admin_message_title", cleanMsgTitle ?: JSONObject.NULL)
+                put("p_admin_message", cleanMsgBody ?: JSONObject.NULL)
+            }
         }
+
         try {
-            NetworkClientProvider.executeSupabaseResilient(
-                buildRequest(CloudSyncConfig.RPC_ADMIN_SEND_FORCED_UPDATE_ALL, payload)
-            ).use { resp ->
-                    val body = resp.body?.string().orEmpty()
-                    if (!resp.isSuccessful) {
-                        return@use if (isMissingRpcError(resp.code, body)) {
-                            ForcedUpdateRpcResult.MissingSchema(
-                                "Supabase SQL güncellemesi eksik: güncel supabase_v247_update.sql dosyasını çalıştırın."
-                            )
+            val firstResp = NetworkClientProvider.executeSupabaseResilient(
+                buildRequest(CloudSyncConfig.RPC_ADMIN_SEND_FORCED_UPDATE_ALL, buildPayload(includeAdminMessage = true))
+            ).use { resp -> Triple(resp.isSuccessful, resp.code, resp.body?.string().orEmpty()) }
+            if (firstResp.first) {
+                val id = firstResp.third.trim().removeSurrounding("\"").toLongOrNull() ?: 1L
+                return@withContext ForcedUpdateRpcResult.Success(id)
+            }
+            if (isAdminMessageSchemaMissing(firstResp.second, firstResp.third)) {
+                if (hasMessage) {
+                    return@withContext ForcedUpdateRpcResult.MissingSchema(V253_SCHEMA_ERROR_TR)
+                }
+                return@withContext NetworkClientProvider.executeSupabaseResilient(
+                    buildRequest(CloudSyncConfig.RPC_ADMIN_SEND_FORCED_UPDATE_ALL, buildPayload(includeAdminMessage = false))
+                ).use { legacyResp ->
+                    val legacyBody = legacyResp.body?.string().orEmpty()
+                    if (!legacyResp.isSuccessful) {
+                        return@use if (isMissingRpcError(legacyResp.code, legacyBody)) {
+                            ForcedUpdateRpcResult.MissingSchema(V253_SCHEMA_ERROR_TR)
                         } else {
-                            ForcedUpdateRpcResult.Error(parseFriendlyError(resp.code, body))
+                            ForcedUpdateRpcResult.Error(parseFriendlyError(legacyResp.code, legacyBody))
                         }
                     }
-                    val id = body.trim().removeSurrounding("\"").toLongOrNull() ?: 1L
+                    val id = legacyBody.trim().removeSurrounding("\"").toLongOrNull() ?: 1L
                     ForcedUpdateRpcResult.Success(id)
                 }
+            }
+            if (isMissingRpcError(firstResp.second, firstResp.third)) {
+                ForcedUpdateRpcResult.MissingSchema(V253_SCHEMA_ERROR_TR)
+            } else {
+                ForcedUpdateRpcResult.Error(parseFriendlyError(firstResp.second, firstResp.third))
+            }
         } catch (e: Exception) {
             LogUtil.w(AppConfig.TAG, "admin_send_forced_update_all failed", e)
             ForcedUpdateRpcResult.Error(NetworkClientProvider.formatNetworkErrorTr(e))
@@ -182,6 +222,8 @@ object SupabaseForcedUpdateApi {
         apkSizeBytes: Long?,
         sha256Digest: String?,
         changelog: String?,
+        adminMessageTitle: String? = null,
+        adminMessage: String? = null,
     ): ForcedUpdateRpcResult<Int> = withContext(Dispatchers.IO) {
         val cleanAdmin = AppUpdateUtils.normalizeEmail(adminEmail)
         if (!AdminPrivacy.isVerifiedAdmin(cleanAdmin, MmkvManager.isAdminVerifiedForEmail(cleanAdmin))) {
@@ -198,7 +240,11 @@ object SupabaseForcedUpdateApi {
             return@withContext ForcedUpdateRpcResult.Error("En az bir geçerli kullanıcı e-posta adresi girin.")
         }
         val emailsJson = JSONArray().apply { allowedEmails.forEach { put(it) } }
-        val payload = JSONObject().apply {
+        val cleanMsgTitle = AppUpdateUtils.normalizeAdminMessageTitle(adminMessageTitle)
+        val cleanMsgBody = AppUpdateUtils.normalizeAdminMessage(adminMessage)
+        val hasMessage = AppUpdateUtils.hasAdminMessage(cleanMsgTitle, cleanMsgBody)
+
+        fun buildPayload(includeAdminMessage: Boolean): JSONObject = JSONObject().apply {
             put("p_admin_email", cleanAdmin)
             put("p_target_emails", emailsJson)
             put("p_min_version_code", minVersionCode)
@@ -207,24 +253,44 @@ object SupabaseForcedUpdateApi {
             if (apkSizeBytes != null && apkSizeBytes > 0L) put("p_apk_size_bytes", apkSizeBytes) else put("p_apk_size_bytes", JSONObject.NULL)
             put("p_sha256_digest", sha256Digest?.trim()?.takeIf { it.isNotEmpty() } ?: JSONObject.NULL)
             put("p_changelog", changelog?.trim()?.takeIf { it.isNotEmpty() } ?: JSONObject.NULL)
+            if (includeAdminMessage) {
+                put("p_admin_message_title", cleanMsgTitle ?: JSONObject.NULL)
+                put("p_admin_message", cleanMsgBody ?: JSONObject.NULL)
+            }
         }
+
         try {
-            NetworkClientProvider.executeSupabaseResilient(
-                buildRequest(CloudSyncConfig.RPC_ADMIN_SEND_FORCED_UPDATE_USERS, payload)
-            ).use { resp ->
-                    val body = resp.body?.string().orEmpty()
-                    if (!resp.isSuccessful) {
-                        return@use if (isMissingRpcError(resp.code, body)) {
-                            ForcedUpdateRpcResult.MissingSchema(
-                                "Supabase SQL güncellemesi eksik: güncel supabase_v247_update.sql dosyasını çalıştırın."
-                            )
+            val firstResp = NetworkClientProvider.executeSupabaseResilient(
+                buildRequest(CloudSyncConfig.RPC_ADMIN_SEND_FORCED_UPDATE_USERS, buildPayload(includeAdminMessage = true))
+            ).use { resp -> Triple(resp.isSuccessful, resp.code, resp.body?.string().orEmpty()) }
+            if (firstResp.first) {
+                val count = firstResp.third.trim().removeSurrounding("\"").toIntOrNull() ?: allowedEmails.size
+                return@withContext ForcedUpdateRpcResult.Success(count)
+            }
+            if (isAdminMessageSchemaMissing(firstResp.second, firstResp.third)) {
+                if (hasMessage) {
+                    return@withContext ForcedUpdateRpcResult.MissingSchema(V253_SCHEMA_ERROR_TR)
+                }
+                return@withContext NetworkClientProvider.executeSupabaseResilient(
+                    buildRequest(CloudSyncConfig.RPC_ADMIN_SEND_FORCED_UPDATE_USERS, buildPayload(includeAdminMessage = false))
+                ).use { legacyResp ->
+                    val legacyBody = legacyResp.body?.string().orEmpty()
+                    if (!legacyResp.isSuccessful) {
+                        return@use if (isMissingRpcError(legacyResp.code, legacyBody)) {
+                            ForcedUpdateRpcResult.MissingSchema(V253_SCHEMA_ERROR_TR)
                         } else {
-                            ForcedUpdateRpcResult.Error(parseFriendlyError(resp.code, body))
+                            ForcedUpdateRpcResult.Error(parseFriendlyError(legacyResp.code, legacyBody))
                         }
                     }
-                    val count = body.trim().removeSurrounding("\"").toIntOrNull() ?: allowedEmails.size
+                    val count = legacyBody.trim().removeSurrounding("\"").toIntOrNull() ?: allowedEmails.size
                     ForcedUpdateRpcResult.Success(count)
                 }
+            }
+            if (isMissingRpcError(firstResp.second, firstResp.third)) {
+                ForcedUpdateRpcResult.MissingSchema(V253_SCHEMA_ERROR_TR)
+            } else {
+                ForcedUpdateRpcResult.Error(parseFriendlyError(firstResp.second, firstResp.third))
+            }
         } catch (e: Exception) {
             LogUtil.w(AppConfig.TAG, "admin_send_forced_update_users failed", e)
             ForcedUpdateRpcResult.Error(NetworkClientProvider.formatNetworkErrorTr(e))

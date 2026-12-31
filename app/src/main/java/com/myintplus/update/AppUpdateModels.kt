@@ -19,6 +19,8 @@ data class UpdateReleaseInfo(
     val targetScope: String = SCOPE_ALL,
     val targetEmail: String? = null,
     val ruleId: Long? = null,
+    val adminMessageTitle: String? = null,
+    val adminMessage: String? = null,
 ) {
     companion object {
         const val SCOPE_ALL = "all"
@@ -40,6 +42,8 @@ data class ForcedUpdateRule(
     val isActive: Boolean,
     val createdBy: String?,
     val updatedAt: String?,
+    val adminMessageTitle: String? = null,
+    val adminMessage: String? = null,
 )
 
 data class ForcedUpdateExemption(

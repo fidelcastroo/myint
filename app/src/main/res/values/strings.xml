@@ -1032,4 +1032,19 @@
     <string name="admin_server_quota_label_title">Dönem Etiketi (İsteğe Bağlı)</string>
     <string name="admin_server_quota_label_hint">e.g. HAFTALIK, AYLIK</string>
     <string name="admin_server_quota_saved">Sunucu kotası kaydedildi</string>
+    <string name="title_storage_section">DEPOLAMA</string>
+    <string name="storage_cache_title">Önbellek</string>
+    <string name="storage_cache_subtitle">Geçici dosyalar</string>
+    <string name="storage_cache_clear_action">Önbelleği Temizle</string>
+    <string name="storage_cache_clearing">Temizleniyor…</string>
+    <string name="storage_cache_cleared_toast">Önbellek temizlendi</string>
+    <string name="storage_cache_already_clean_toast">Önbellek zaten temiz</string>
+    <string name="storage_cache_footer_note">Sunucuların, ayarların ve hesabın silinmez.</string>
+    <string name="admin_fu_message_card_title">Yönetici Mesajı (İsteğe bağlı)</string>
+    <string name="admin_fu_message_card_subtitle">Güncelleme ekranında kullanıcılara gösterilir.</string>
+    <string name="admin_fu_message_title_hint">Yeni sürüm hazır 🎉</string>
+    <string name="admin_fu_message_body_hint">Daha hızlı ve kararlı bir deneyim için lütfen uygulamayı güncelleyin.</string>
+    <string name="admin_fu_message_preview_label">Önizleme</string>
+    <string name="admin_fu_message_badge_uppercase">YÖNETİCİ MESAJI</string>
+    <string name="admin_fu_message_rule_preview">Mesaj: %1$s</string>
 </resources>

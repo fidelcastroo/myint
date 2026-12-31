@@ -78,6 +78,9 @@ private val AmberBorder = Color(0xFF725517)
 private val AmberText = Color(0xFFF3C63F)
 private val CheckCircleBg = Color(0xFF183254)
 private val CheckIconTint = Color(0xFF4EA2FF)
+private val AdminMsgCardBg = Color(0xFF0F2039)
+private val AdminMsgCardBorder = Color(0xFF1D4E89)
+private val AdminMsgBadgeBlue = Color(0xFF4CA3FF)
 private val ErrorTint = Color(0xFFFF6B6B)
 
 @Composable
@@ -123,7 +126,51 @@ fun ForcedUpdateScreen(
                     .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(14.dp))
+
+                if (AppUpdateUtils.hasAdminMessage(info.adminMessageTitle, info.adminMessage)) {
+                    val msgTitle = info.adminMessageTitle?.trim().orEmpty()
+                    val msgBody = info.adminMessage?.trim().orEmpty()
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = AdminMsgCardBg,
+                        border = BorderStroke(1.dp, AdminMsgCardBorder.copy(alpha = 0.8f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("update_admin_message_card"),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.admin_fu_message_badge_uppercase),
+                                color = AdminMsgBadgeBlue,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.7.sp,
+                            )
+                            if (msgTitle.isNotEmpty()) {
+                                Text(
+                                    text = msgTitle,
+                                    color = Color.White,
+                                    fontSize = 15.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    lineHeight = 20.sp,
+                                )
+                            }
+                            if (msgBody.isNotEmpty()) {
+                                Text(
+                                    text = msgBody,
+                                    color = Color(0xFFDCE6F7),
+                                    fontSize = 13.5.sp,
+                                    lineHeight = 19.sp,
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(14.dp))
+                }
 
                 UpdateHeroRingsIcon()
 

@@ -9,6 +9,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -30,8 +31,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,7 +59,12 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.myintplus.AppConfig
 import com.myintplus.BuildConfig
 import com.myintplus.R
+import com.myintplus.extension.toast
 import com.myintplus.handler.AppIconManager
+import com.myintplus.handler.CacheCleaner
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.myintplus.handler.MmkvManager
 import com.myintplus.handler.MmkvManager.rememberMmkvBool
 import com.myintplus.handler.SettingsChangeManager
@@ -336,6 +349,8 @@ fun SettingsScreen(
                 UiThemeGallerySection(selectedTheme = selectedTheme)
             }
 
+            StorageCacheSection()
+
             PreferenceGroupHeader(title = stringResource(R.string.title_support_section))
             IosGroupedCard {
                 SettingsMenuItem(
@@ -533,4 +548,119 @@ private fun ProxyPortChip(
             modifier = Modifier.size(16.dp)
         )
     }
+}
+
+@Composable
+private fun StorageCacheSection() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var cacheBytes by remember { mutableLongStateOf(0L) }
+    var isClearing by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        cacheBytes = withContext(Dispatchers.IO) {
+            CacheCleaner.calculateCacheSizeBytes(context)
+        }
+    }
+
+    PreferenceGroupHeader(title = stringResource(R.string.title_storage_section))
+    IosGroupedCard {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFFFFA500)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_delete_24dp),
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.storage_cache_title),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = stringResource(R.string.storage_cache_subtitle),
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text = CacheCleaner.formatCacheSizeTr(cacheBytes),
+                fontSize = 15.5.sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                modifier = Modifier.testTag("storage_cache_size_text"),
+            )
+        }
+        IosCardDivider()
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 50.dp)
+                .clickable(
+                    enabled = !isClearing,
+                    role = Role.Button,
+                    onClick = {
+                        isClearing = true
+                        scope.launch {
+                            val result = withContext(Dispatchers.IO) {
+                                CacheCleaner.clearAppCache(context)
+                            }
+                            cacheBytes = result.remainingBytes
+                            isClearing = false
+                            val msg = if (result.clearedBytes > 0L) {
+                                context.getString(R.string.storage_cache_cleared_toast)
+                            } else {
+                                context.getString(R.string.storage_cache_already_clean_toast)
+                            }
+                            context.toast(msg)
+                        }
+                    },
+                )
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+                .testTag("storage_clear_cache_button"),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = stringResource(
+                    if (isClearing) R.string.storage_cache_clearing else R.string.storage_cache_clear_action
+                ),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (isClearing) IosGray else Color(0xFF0A84FF),
+                maxLines = 1,
+            )
+        }
+    }
+    Text(
+        text = stringResource(R.string.storage_cache_footer_note),
+        fontSize = 12.5.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 2.dp),
+    )
 }

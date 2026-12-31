@@ -7,6 +7,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -156,6 +158,7 @@ fun LauncherIconPreviewGlyph(
     preset: LauncherIconPreset,
     modifier: Modifier = Modifier,
 ) {
+    val isHolidayActive = rememberIsNewYearSeasonActive()
     val shape = if (preset.isCircular) CircleShape else RoundedCornerShape(12.dp)
     val borderBrush = if (preset.accentBorder != null) {
         Brush.linearGradient(
@@ -166,9 +169,15 @@ fun LauncherIconPreviewGlyph(
         )
     } else null
 
-    Box(
-        modifier = modifier
-            .clip(shape)
+    BoxWithConstraints(
+        modifier = modifier,
+        contentAlignment = Alignment.Center,
+    ) {
+        val hatSize = maxWidth * 0.66f
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(shape)
             .background(
                 brush = Brush.linearGradient(preset.bgColors),
                 shape = shape,
@@ -263,6 +272,15 @@ fun LauncherIconPreviewGlyph(
                 color = preset.dotColor,
                 radius = w * 0.082f,
                 center = Offset(w * 0.775f, h * 0.255f),
+            )
+        }
+        }
+        if (isHolidayActive) {
+            SantaHatOverlay(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(hatSize)
+                    .offset(x = hatSize * 0.22f, y = -hatSize * 0.36f),
             )
         }
     }
