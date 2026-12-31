@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M35,69 L35,48 A8.5,8.5 0 0 1 52,48 L52,69 M52,48 A8.5,8.5 0 0 1 69,48 L69,69"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="9.6" />
+    <path
+        android:fillColor="#FF38BDF8"
+        android:pathData="M74,30.3 A5.2,5.2 0 1 1 73.99,30.3 Z" />
+    <!-- Santa Claus hat inside 66x66dp circular safe zone (matching Settings SantaHatOverlay) -->
+    <path
+        android:fillColor="#40000000"
+        android:pathData="M59.18,38.64 A10.44,3.38 0 1 1 59.17,38.64 Z" />
+    <path
+        android:fillColor="#FFD91E2A"
+        android:pathData="M51.06,40.2 C52.22,26.16 63.24,23.04 71.94,31.36 Q67.3,32.92 64.98,35.52 Q66.72,37.6 67.3,40.2 Z" />
+    <path
+        android:pathData="M54.54,38.12 C55.7,29.8 62.66,26.68 67.88,30.84"
+        android:strokeColor="#8CFF5A5F"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.32" />
+    <path
+        android:fillColor="#FFFDFDFD"
+        android:pathData="M49.32,41.24 Q49.9,37.6 53.96,38.12 Q58.6,36.04 63.82,38.12 Q68.46,37.6 68.46,41.24 Q67.88,44.88 63.24,44.36 Q58.6,45.4 53.38,44.36 Q49.61,44.88 49.32,41.24 Z"
+        android:strokeColor="#FFE2E8F0"
+        android:strokeWidth="0.87" />
+    <path
+        android:fillColor="#FFCBD5E1"
+        android:pathData="M71.94,29.52 A3.92,3.92 0 1 1 71.93,29.52 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M71.8,29.57 A3.48,3.48 0 1 1 71.79,29.57 Z" />
+</vector>

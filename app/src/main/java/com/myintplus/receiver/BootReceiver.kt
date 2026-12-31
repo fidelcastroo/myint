@@ -37,6 +37,13 @@ class BootReceiver : BroadcastReceiver() {
             }
         }
 
+        if (action == Intent.ACTION_MY_PACKAGE_REPLACED ||
+            action == Intent.ACTION_BOOT_COMPLETED
+        ) {
+            com.myintplus.handler.SeasonalLauncherIconSync.syncNow(context)
+            com.myintplus.handler.SeasonalLauncherIconSync.scheduleNextBoundary(context)
+        }
+
         MessageSyncWorker.schedule(context)
 
         // New v2.5.0 Auto-Reconnect flow (strictly respects manual disconnect, login, quota, update lock)

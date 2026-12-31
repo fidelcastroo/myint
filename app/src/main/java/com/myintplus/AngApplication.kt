@@ -56,6 +56,7 @@ class AngApplication : Application() {
         ThemeManager.refresh()
         com.myintplus.handler.MmkvManager.refreshFavoriteServerKeys()
         com.myintplus.handler.AutoReconnectController.register(this)
+        com.myintplus.handler.SeasonalLauncherIconSync.scheduleNextBoundary(this)
     }
 
     override fun onTrimMemory(level: Int) {

@@ -252,6 +252,168 @@
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
         </activity-alias>
+        <!-- 10 Seasonal New Year (Santa Hat) Launcher Icon Aliases (disabled by default; toggled automatically Dec 31 - Jan 1) -->
+        <activity-alias
+            android:name="com.myintplus.LauncherClassicBlueSanta"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_classic_blue_santa"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_classic_blue_santa"
+            android:targetActivity=".ui.mobile.main.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <activity-alias
+            android:name="com.myintplus.LauncherNeonEdgeSanta"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_neon_edge_santa"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_neon_edge_santa"
+            android:targetActivity=".ui.mobile.main.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <activity-alias
+            android:name="com.myintplus.LauncherBlueOrbSanta"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_blue_orb_santa"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_blue_orb_santa"
+            android:targetActivity=".ui.mobile.main.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <activity-alias
+            android:name="com.myintplus.LauncherLightWhiteSanta"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_light_white_santa"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_light_white_santa"
+            android:targetActivity=".ui.mobile.main.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <activity-alias
+            android:name="com.myintplus.LauncherCyberRingSanta"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_cyber_ring_santa"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_cyber_ring_santa"
+            android:targetActivity=".ui.mobile.main.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <activity-alias
+            android:name="com.myintplus.LauncherCarbonSanta"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_carbon_santa"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_carbon_santa"
+            android:targetActivity=".ui.mobile.main.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <activity-alias
+            android:name="com.myintplus.LauncherGalaxySanta"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_galaxy_santa"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_galaxy_santa"
+            android:targetActivity=".ui.mobile.main.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <activity-alias
+            android:name="com.myintplus.LauncherCrystalBubbleSanta"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_crystal_bubble_santa"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_crystal_bubble_santa"
+            android:targetActivity=".ui.mobile.main.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <activity-alias
+            android:name="com.myintplus.LauncherOledFrameSanta"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_oled_frame_santa"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_oled_frame_santa"
+            android:targetActivity=".ui.mobile.main.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <activity-alias
+            android:name="com.myintplus.LauncherOceanWaveSanta"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_ocean_wave_santa"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_ocean_wave_santa"
+            android:targetActivity=".ui.mobile.main.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
         <activity
             android:name=".ui.tv.main.TvMainActivity"
             android:exported="true"

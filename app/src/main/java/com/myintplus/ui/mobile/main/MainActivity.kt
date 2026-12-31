@@ -164,6 +164,12 @@ open class MainActivity : HelperBaseComponentActivity() {
         mainViewModel.refreshTrafficUsageSnapshot()
     }
 
+    override fun onStop() {
+        super.onStop()
+        com.myintplus.handler.SeasonalLauncherIconSync.syncNow(this)
+        com.myintplus.handler.SeasonalLauncherIconSync.scheduleNextBoundary(this)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
